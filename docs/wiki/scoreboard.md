@@ -186,4 +186,4 @@ runner now preserves both and validates the scoreboard against an independent
 `/odom` accumulator. The Oak run is a measurement baseline, not a completeness
 claim; completeness remains null until a measured answer map exists.
 
-<!-- sources: src/go2_scoreboard/**, src/go2_auto_mapper/go2_auto_mapper/explorer.py structured event publisher, src/go2_sim/go2_sim/trials.py -->
+<!-- sources: src/go2_scoreboard/**, host_tools/scoreboard_dashboard/**, src/go2_auto_mapper/go2_auto_mapper/explorer.py structured event publisher, src/go2_sim/go2_sim/trials.py -->
