@@ -26,7 +26,7 @@ ownership and scoring repairs separate when comparing behavior.
 
 **Frontiers.** On the [SLAM](slam.md) map, every 5 cm square is free, wall, or unknown. A frontier is a free square right next to an unknown one: the border between "explored" and "not yet seen". Imagine exploring a dark building with a flashlight: the frontier is every doorway and corner you have glimpsed but not walked through. Go stand at a frontier, look around, and the map grows. Repeat until there are no frontiers left.
 
-**One exploration loop** (node `explorer`, every 2 seconds):
+Since November 2026 the explorer is a Python port of the frontier explorer in Manas Arumalla's [autonomous-go2-inspection](https://github.com/Manas-arumalla/autonomous-go2-inspection) (written there in C++ for ROS 2 Jazzy and Gazebo Harmonic). It only reads `/map` and TF and only talks to Nav2, so it runs the same on Oak and in our Gazebo Fortress [Simulator](simulator.md).
 
 1. **Look around first.** At start and after each goal, Oak turns a full circle using Nav2's Spin behavior, so the lidar sees everything around it and SLAM can place it on the map.
 2. **Find frontiers.** It scans `/map` for frontier squares and groups neighbours into regions; regions under 5 squares are treated as noise. Since 2026-10-17 this is one fast numpy pass: about 4.4 ms instead of 0.5 s on a 40 x 40 m map.
@@ -41,13 +41,20 @@ ownership and scoring repairs separate when comparing behavior.
 
 **People.** When [object detection](object-detection.md) runs, it publishes `/people`: where each person is, a straight-line guess of where they will walk, and who stands together in a group (ideas from [SocialNav](https://github.com/ram95d/SocialNav)). The explorer keeps goals out of a 1 m circle around each person, out of a 0.6 m band along their next 2.4 s of walking, and out of the inside of a group (a robot should go around two people talking, not between them). A goal whose straight path crosses one of these only loses ties. This is a ranking step like the others, so a room full of people never stops exploring. Without `/people`, nothing changes.
 
-At the same state transitions it publishes structured, reliable
-`/auto_mapper/events` messages for the [Scoreboard](scoreboard.md): exploration
-start/stop/completion, goal sent/accepted/outcome, recovery start/finish and
-stale sensing. These messages observe existing choices; they do not choose a
-frontier, change a threshold or send motion.
+1. **Find frontiers.** It marks every frontier square on `/map` and groups touching ones into regions. Regions under 8 squares are noise.
+2. **Aim at each region.** Each region's goal is its square *nearest* Oak that is at least 0.8 m away and at least 0.55 m from any wall (about Nav2's inflation and more than the body's 0.45 m reach), so Nav2 can fit Oak there. Unknown squares don't count as walls.
+3. **Pick the best region.** Score = region size minus 3 x distance in meters: big openings beat small ones, close beats far.
+4. **Take short steps.** A goal more than 3 m away is replaced by the farthest safe spot on the straight line toward it within 3 m. The next loop looks again and steps again, so Nav2 rarely gets a long goal it can't finish.
+5. **Go.** It sends the goal to [Nav2](nav2.md) on `/navigate_to_pose`, facing the frontier, exactly like clicking "Nav2 Goal" in RViz.
+6. **Watch the walk.** While Nav2 drives, the explorer checks every loop: within 0.55 m of the goal for 3 s counts as arrived (the lidar already sees past it); less than 0.25 m of movement in 18 s means stuck; 60 s total means timed out. Either way the goal is cancelled and another frontier is picked.
+7. **Blacklist.** Every goal it tried (reached or failed) is skipped for 30 s within 0.5 m, so it doesn't pick the same spot again. Entries expire, so no area is given up on for good.
+8. **Finish.** With no frontier left: if frontier squares exist but all were blacklisted, it clears the blacklist and retries (up to 3 times until the map grows again). It logs "Exploration complete" (the simulator trial runner watches for this text) only after 3 empty loops in a row, and then stops.
 
-**Buttons.** The RViz AutoMapper panel has **Start/Stop**, **Scan** (pause the goal, forget recent failures, turn 360 degrees; the same as calling `/frontier_explorer/scan`) and **Reset maps** (restart SLAM with an empty 2D map and clear the 3D point cloud).
+**Recovery belongs to Nav2.** The explorer never sends a speed itself. Backing up and spinning when stuck are Nav2's own behaviors, which check the costmap before moving; a blind reverse could hit what is behind Oak.
+
+The frontier goals are drawn as small green dots on `/explore/frontiers` (add a MarkerArray display in RViz). At each step it also publishes `/auto_mapper/events` for the [Scoreboard](scoreboard.md): exploration started/stopped/completed and goal sent/accepted/reached/failed/cancelled. These only report; they don't change what the explorer does.
+
+**Buttons and services.** The RViz AutoMapper panel's **Start/Stop** runs and kills the node; **Scan** calls `/frontier_explorer/scan`: it pauses the current goal (not counted as failed), forgets the blacklist and turns 360 degrees with Nav2's Spin, then carries on. `/explore/stop` and `/explore/start` (`std_srvs/srv/Empty`) pause and resume exploring without killing the node.
 
 ### The finer details
 
@@ -134,7 +141,14 @@ The model needs an NVIDIA GPU, so it runs on a GPU server, not the laptop. **Cam
 
 ## How it breaks
 
-From the package README and Luis's commits (Oct 14-19):
+For the current explorer (not yet tried on Oak or in the simulator, TODO(jeth): run a simulator trial and a watched run on Oak):
+
+- **Goals inside the inflation.** If `goal_clearance` is smaller than Nav2's global `inflation_radius`, goals land where Nav2 can't place Oak; they get rejected and blacklisted, and exploring wastes time. Keep the two about equal.
+- **Gives up on a narrow doorway.** A frontier whose every square is within 0.55 m of a wall offers no goal at all, so a doorway narrower than about 1.1 m is never entered.
+- **Wedged.** It never moves Oak itself; if Nav2's own recovery can't free Oak, the explorer only cancels after 18 s and tries elsewhere. Use the gamepad or keyboard.
+- **COMPLETE too early or never.** It needs 3 empty loops to finish; if SLAM keeps adding tiny edges, it keeps going.
+
+Older history, from the previous explorer that this port replaced (package README and Luis's commits, Oct 14-19):
 
 - **Stopping for no reason.** Drifted floor points in the 3D cloud were marked as obstacles, and a 0.5 m lidar cut-off hid walls beside the robot. Fixed by giving Nav2 only the filtered 2D scan and lowering the minimum range to 0.1 m.
 - **"No usable goal".** Press Scan: it re-looks and retries recently failed spots.
@@ -153,7 +167,7 @@ From the package README and Luis's commits (Oct 14-19):
 
 ## Who's on it and what's next
 
-**Luis** owns the auto mapper. In the week of 2026-10-18 he made exploration reliable (fixes above, Scan and Reset maps buttons, faster frontiers, Nav2 and SLAM tuning) and merged it to master. Max fixed the unstuck move after the [Simulator](simulator.md) found it latching (pull request #41), and Noah fixed the Ctrl+C cleanup in the same pull request. Next: full exploration tests on Oak, with a spotter for the first back-up moves.
+**Luis** owns the auto mapper. In the week of 2026-10-18 he made exploration reliable (fixes above, Scan and Reset maps buttons, faster frontiers, Nav2 and SLAM tuning) and merged it to master. Max fixed the unstuck move after the [Simulator](simulator.md) found it latching (pull request #41), and Noah fixed the Ctrl+C cleanup in the same pull request. In November 2026 the explorer was replaced by the port of the autonomous-go2-inspection explorer (branch `jeth/feat/automap-rework`), which hands all recovery to Nav2. Next: simulator trials, then a watched run on Oak.
 
 ## The code
 
@@ -166,7 +180,7 @@ cd docker
 docker compose exec unitree_ros bash -ic 'ros2 run go2_auto_mapper explorer'
 ```
 
-Change a setting at start, for example `ros2 run go2_auto_mapper explorer --ros-args -p min_frontier_size:=10`. Scan on demand: `ros2 service call /frontier_explorer/scan std_srvs/srv/Trigger`.
+Change a setting at start, for example `ros2 run go2_auto_mapper explorer --ros-args -p min_frontier_size:=10`. Pause / resume: `ros2 service call /explore/stop std_srvs/srv/Empty` (and `/explore/start`). Scan on demand: `ros2 service call /frontier_explorer/scan std_srvs/srv/Trigger`.
 
 Ctrl+C stops it and cancels the Nav2 goal. If it runs in the background, stop it with `pkill -f 'go2_auto_mapper/lib/go2_auto_mapper/explorer'`. Emergency stop from another terminal:
 
@@ -183,4 +197,4 @@ docker compose run --rm unitree_ros bash -c 'python3 -m pytest /ros2_ws/src/go2_
 
 The robot build check on GitHub also runs these tests on every pull request (style checks are skipped there for now).
 
-<!-- sources: src/go2_auto_mapper/README.md, go2_auto_mapper/explorer.py (subscriptions, action clients, /cmd_vel_mapper), obstacle_sensing.py, frontier_scoring.py, src/go2_robot_sdk/config/twist_mux.yaml, src/go2_rviz_plugins/src/auto_mapper_panel.cpp, docs/USEFUL_COMMANDS.md, AGENTS.md, docs/FUSION.md, git log Oct 14-19 (commits 7ebad74, 6bf385f, 1973d50, 7b3a8e7, 9b9e25b, 264939b, a51627d), contract team updates (Luis) -->
+<!-- sources: autonomous-go2-inspection go2_exploration/src/frontier_explorer.cpp, src/go2_robot_sdk/config/nav2_params.yaml, src/go2_auto_mapper/README.md, go2_auto_mapper/explorer.py (subscriptions, action clients, /cmd_vel_mapper), obstacle_sensing.py, frontier_scoring.py, src/go2_robot_sdk/config/twist_mux.yaml, src/go2_rviz_plugins/src/auto_mapper_panel.cpp, docs/USEFUL_COMMANDS.md, AGENTS.md, docs/FUSION.md, git log Oct 14-19 (commits 7ebad74, 6bf385f, 1973d50, 7b3a8e7, 9b9e25b, 264939b, a51627d), contract team updates (Luis) -->
