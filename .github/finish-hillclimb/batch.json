@@ -6,6 +6,6 @@
   "stall_timeout": 180,
   "startup_timeout": 300,
   "arms": {
-    "control_cancel_pose": "11319caf4d271075dc74c2c865e787bd43810920"
+    "nav2_keep_clear": "84fbbf77da0ce4a697572b6734f38262f101ea0e"
   }
 }
