@@ -6,6 +6,6 @@
   "stall_timeout": 180,
   "startup_timeout": 300,
   "arms": {
-    "nav2_keep_clear": "84fbbf77da0ce4a697572b6734f38262f101ea0e"
+    "sim_no_latency": "081e00f2ed2e6d86d312e8d13c5febe34ca13547"
   }
 }
