@@ -12,6 +12,7 @@ from types import SimpleNamespace
 
 from go2_auto_mapper.explorer import VIEW_BINS, FrontierExplorer
 from go2_auto_mapper.scene_ranking import DirectionRanking
+from go2_auto_mapper.vlm_ranking import ViewMemory
 
 
 class FakeRanker:
@@ -88,6 +89,30 @@ def test_scan_hands_every_direction_to_the_ranker():
     assert not node.scene_scanning
     # The facts also went out when the scan started, for an early ranking.
     assert ranker.facts and ranker.facts[0][0] == 1 and len(ranker.facts[0][3]) == VIEW_BINS
+
+
+def camera_stub(describe_views):
+    ranker = FakeRanker()
+    node = explorer_stub(ranker)
+    node.scene_describe_views = describe_views
+    node.scene_scanning = True
+    node.scene_scan_id = 1
+    node.views = ViewMemory(bins=VIEW_BINS)
+    node.last_view_time = 0.0
+    return node, ranker
+
+
+def test_camera_sends_each_new_slice_to_the_vlm_during_a_scan():
+    node, ranker = camera_stub(describe_views=True)
+    FrontierExplorer.camera_callback(node, 'frame')
+    assert ranker.views == [(1, 0)]
+
+
+def test_without_pictures_no_view_goes_to_the_vlm():
+    # The ablation: the text model ranks from map and lidar numbers alone.
+    node, ranker = camera_stub(describe_views=False)
+    FrontierExplorer.camera_callback(node, 'frame')
+    assert ranker.views == []
 
 
 def test_a_scan_that_never_started_asks_for_nothing():
