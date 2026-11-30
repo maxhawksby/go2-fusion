@@ -63,6 +63,7 @@ from go2_auto_mapper.frontier_scoring import (
 )
 from go2_auto_mapper.social_space import line_crosses, parse_people, social_zones, zone_at
 from go2_auto_mapper.nav_log import NavLog, known_cell_count
+from go2_auto_mapper.scan_steps import ScanPlan
 from go2_auto_mapper.scene_ranking import (
     SceneRanker,
     direction_bonus,
@@ -158,6 +159,11 @@ class FrontierExplorer(Node):
         self.declare_parameter('scan_after_goal', True)
         self.declare_parameter('scan_yaw', 2.0 * math.pi)
         self.declare_parameter('scan_time_allowance', 30.0)
+        # Turn the scan in this many Spin steps (scan_steps.py). 1 is one
+        # turn, as before. With more, a step Nav2 refuses (often next to a
+        # wall) sends the next steps the other way round instead of ending
+        # the whole scan.
+        self.declare_parameter('scan_steps', 1)
 
         # Watching Nav2's local costmap: whenever something is within
         # obstacle_stop_distance of the nose (for blocked_timeout seconds;
@@ -215,6 +221,12 @@ class FrontierExplorer(Node):
         self.scan_time_allowance = self.get_parameter(
             'scan_time_allowance'
         ).value
+        self.scan_steps = max(1, int(self.get_parameter('scan_steps').value))
+        # The stepped scan in progress (scan_steps > 1), with when it began.
+        self.scan_plan = None
+        self.scan_plan_started = None
+        # Whether the last stepped scan looked all the way around.
+        self.scan_full_turn = True
 
         self.obstacle_stop_distance = self.get_parameter(
             'obstacle_stop_distance'
@@ -1624,6 +1636,10 @@ class FrontierExplorer(Node):
 
     def start_scan(self):
 
+        if self.scan_steps > 1:
+            self.start_scan_step()
+            return
+
         goal = Spin.Goal()
         goal.target_yaw = float(self.scan_yaw)
         goal.time_allowance = Duration(sec=int(self.scan_time_allowance))
@@ -1634,6 +1650,64 @@ class FrontierExplorer(Node):
             self.scan_pending = False
             self.scene_scan_started()
             self.get_logger().info('Turning in place to scan the surroundings.')
+
+    def start_scan_step(self):
+        """Send the next piece of a stepped scan, starting a new scan if none
+        is under way (or the last one was left more than a minute ago)."""
+
+        now = time.monotonic()
+        fresh = self.scan_plan is None or (
+            self.scan_plan_started is not None
+            and now - self.scan_plan_started > SCAN_PLAN_MAX_AGE_SEC
+        )
+        if fresh:
+            plan = ScanPlan(self.scan_yaw, self.scan_steps)
+        else:
+            plan = self.scan_plan
+        turn = plan.next_turn()
+        allowance = self.scan_time_allowance / self.scan_steps * SCAN_STEP_ALLOWANCE_FACTOR
+        goal = Spin.Goal()
+        goal.target_yaw = float(turn)
+        goal.time_allowance = Duration(sec=max(1, int(math.ceil(allowance))))
+
+        if not self.start_maneuver(self.spin_client, goal, 'Scan', allowance):
+            plan.asked -= 1  # not sent; ask again next loop
+            return
+        self.scan_pending = False
+        self.scan_plan = plan
+        if fresh:
+            self.scan_plan_started = now
+            self.scene_scan_started()
+            self.get_logger().info(
+                f'Turning in place to scan the surroundings, in {self.scan_steps} steps.')
+        else:
+            self.get_logger().info(
+                f'Scan step {plan.asked}: turning {math.degrees(turn):.0f} deg '
+                f'({math.degrees(plan.coverage()):.0f} deg covered so far).')
+
+    def scan_step_result(self, status):
+        """Note how a scan step ended. Return None while the stepped scan goes
+        on (the next step is queued), or the status the whole scan should be
+        handled with once it is over: 4 if it covered enough, else 6."""
+
+        plan = self.scan_plan
+        plan.record(status == 4)
+        if status != 4:
+            self.get_logger().info(
+                f'Scan step refused by Nav2 (status {status}); trying the other way round.'
+                if not plan.done() else
+                f'Scan step refused by Nav2 (status {status}).')
+        if not plan.done():
+            self.scan_pending = True
+            return None
+        self.scan_plan = None
+        self.scan_plan_started = None
+        self.scan_full_turn = plan.full_turn()
+        self.get_logger().info(
+            f'Stepped scan ended: {math.degrees(plan.coverage()):.0f} of '
+            f'{math.degrees(plan.total):.0f} deg covered in {plan.asked} steps, '
+            f'{plan.refusals} refused.')
+        return 4 if plan.finished_enough() else 6
 
     def observe(self, name, msg):
         if name == 'scan':
@@ -2040,6 +2114,10 @@ class FrontierExplorer(Node):
 
         self.maneuver_generation += 1
         generation = self.maneuver_generation
+        if name != 'Scan':
+            # Another maneuver interrupts a stepped scan: the next scan starts over.
+            self.scan_plan = None
+            self.scan_plan_started = None
         self.maneuver_name = name
         self.maneuver_client = client
         self.maneuver_server_missing_since = None
@@ -2139,6 +2217,13 @@ class FrontierExplorer(Node):
             self.finish_maneuver()
             return
 
+        if self.maneuver_name == 'Scan' and self.scan_plan is not None:
+            status = self.scan_step_result(status)
+            if status is None:
+                # More steps to go: free the maneuver without the end-of-scan
+                # waits; the loop sends the next step.
+                self.finish_maneuver()
+                return
         if self.maneuver_name == 'Scan':
             # Rank what the turn saw, even a turn cut short.
             self.scene_scan_finished()
@@ -2264,7 +2349,8 @@ class FrontierExplorer(Node):
         # is stale (a late acceptance becomes an orphan and is cancelled).
         self.maneuver_generation += 1
 
-        if self.maneuver_name == 'Scan' and not self.recovery_fault:
+        if (self.maneuver_name == 'Scan' and not self.recovery_fault
+                and self.scan_plan is None):
             # A full turn is enough heading change for slam_toolbox to insert
             # scans, so the next goal waits for a new /map as well.
             self.refresh_after = (
@@ -2940,6 +3026,10 @@ VLM_RETRY_SEC = 30.0
 # was usable at only 37 % of goal choices); each request (one picture, or the
 # ranking) gets this long; rays per direction slice when counting unknown cells.
 SCENE_MAX_OFFSET_M = 2.0
+# Stepped scan (scan_steps > 1): each step gets its share of scan_time_allowance
+# times this; a scan left unfinished longer than this starts over.
+SCAN_STEP_ALLOWANCE_FACTOR = 1.5
+SCAN_PLAN_MAX_AGE_SEC = 60.0
 SCENE_MAX_AGE_SEC = 120.0
 SCENE_REQUEST_TIMEOUT_SEC = 20.0
 SCENE_RAYS_PER_DIRECTION = 6

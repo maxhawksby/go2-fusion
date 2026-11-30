@@ -49,9 +49,10 @@ RANK_PROMPT = (
     'nothing else: {{"scores": [one number per direction]}}\n'
 )
 
-# Rank as soon as this many slices are described, without waiting for the
-# turn to end: the answer then lands about when the scan finishes.
-RANK_AFTER_VIEWS = 6
+# Rank once this many slices are described (all 8), or when the turn ends if
+# sooner. 6 made the answer land about when the scan finished but always left
+# two directions undescribed.
+RANK_AFTER_VIEWS = 8
 
 # One finished ranking: which scan it belongs to, where the robot stood, one
 # score per direction (None if the request failed), the model's reason or the
