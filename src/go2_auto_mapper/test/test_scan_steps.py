@@ -7,8 +7,11 @@ FULL = 2 * math.pi
 
 
 def run(plan, outcomes):
-    """Feed step outcomes (True = Nav2 finished the turn) until the plan ends.
-    Returns the turns asked for, in order."""
+    """
+    Feed step outcomes (True = Nav2 finished the turn) until the plan ends.
+
+    Returns the turns asked for, in order.
+    """
     asked = []
     outcomes = iter(outcomes)
     while not plan.done():
