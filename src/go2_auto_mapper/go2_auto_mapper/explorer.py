@@ -9,11 +9,14 @@ unknown ones), groups them into clusters, picks the best one by information
 gain (big frontier, penalised by distance, explore_lite style) and drives
 there through Nav2's NavigateToPose action.
 
-Recovery belongs to Nav2: this node never publishes a velocity. If the robot
-gets near a goal but Nav2 doesn't finish, it moves on to the next frontier;
-if it stops making progress, the goal is blacklisted and another frontier is
-chosen, leaving backing up and spinning to Nav2's own collision-checked
-behaviors. Blacklist entries expire, so no area is given up on for good.
+Recovery belongs to Nav2 where Nav2 can do it. If the robot gets near a goal
+but Nav2 doesn't finish, it moves on to the next frontier; if it stops making
+progress, the goal is blacklisted, Nav2's collision-checked BackUp runs, and
+another frontier is chosen. Blacklist entries expire, so no area is given up
+on for good. The one move this node makes itself is an escape: once any part
+of Oak's footprint touches a wall, every Nav2 behavior refuses to move (they
+check the current pose first), so it slides 0.3 m away from that wall on
+/cmd_vel_mapper, only along a path the local costmap shows clear.
 
 State machine: IDLE -> EXPLORING -> NAVIGATING -> (EXPLORING | DONE).
 SCANNING is a Nav2 behavior run for the explorer: a 360 degree turn
@@ -48,8 +51,59 @@ from builtin_interfaces.msg import Duration as DurationMsg
 from go2_interfaces.msg import AutoMapperEvent
 from nav2_msgs.action import BackUp, NavigateToPose, Spin
 from nav_msgs.msg import OccupancyGrid
+from geometry_msgs.msg import Twist
 from std_srvs.srv import Empty, Trigger
 from visualization_msgs.msg import Marker, MarkerArray
+
+# Oak's footprint in base_link (nav2_params.yaml): rear, front, half width.
+FOOT_REAR, FOOT_FRONT, FOOT_HALF_WIDTH = -0.45, 0.36, 0.20
+ESCAPE_DIRECTIONS = {'forward': (1.0, 0.0), 'back': (-1.0, 0.0),
+                     'left': (0.0, 1.0), 'right': (0.0, -1.0)}
+
+
+def pick_escape(obstacles, distance, margin=0.05, step=0.05):
+    """Choose (direction, distance) to slide out of contact, or None.
+
+    obstacles: (N, 2) lethal cell centers in base_link. Each cell's depth is
+    how far it pokes into the footprint (negative = outside). A direction is
+    allowed when, all along the slide, no cell pokes in deeper than it does
+    now, or at all if it is outside now. So sliding along a wall it touches
+    is fine, moving into anything is not. Only used when something is
+    touching (within margin); the direction most directly away from the
+    touching cells wins. If no direction fits the full distance, half of it
+    is tried (just clearing a 2 cm overlap is enough to unlock Nav2).
+    """
+    if len(obstacles) == 0:
+        return None
+    px, py = obstacles[:, 0], obstacles[:, 1]
+
+    def depth(x, y):
+        return np.minimum.reduce([FOOT_FRONT - x, x - FOOT_REAR,
+                                  FOOT_HALF_WIDTH - y, y + FOOT_HALF_WIDTH])
+
+    now = depth(px, py)
+    touching = now >= -margin
+    if not touching.any():
+        return None
+    allowed_depth = np.maximum(now, 0.0) + 1e-6
+    cx, cy = px[touching].mean(), py[touching].mean()
+    for length in (distance, distance / 2.0):
+        best, best_score = None, None
+        for name, (dx, dy) in ESCAPE_DIRECTIONS.items():
+            ok = True
+            s = step
+            while s <= length + 1e-9 and ok:
+                ok = not (depth(px - s * dx, py - s * dy) > allowed_depth).any()
+                s += step
+            if not ok:
+                continue
+            score = -(cx * dx + cy * dy)
+            if best_score is None or score > best_score:
+                best, best_score = name, score
+        if best is not None:
+            return best, length
+    return None
+
 
 IDLE = 'IDLE'
 EXPLORING = 'EXPLORING'
@@ -292,6 +346,9 @@ class FrontierExplorer(Node):
         self.backup_dist = p('backup_dist', 0.3).value
         self.backup_speed = p('backup_speed', 0.2).value
         self.backup_cooldown = p('backup_cooldown', 15.0).value
+        # Escape when Nav2 refuses to back up (see the module docstring).
+        self.escape_dist = p('escape_dist', 0.3).value
+        self.escape_speed = p('escape_speed', 0.2).value
 
         # State
         self.state = IDLE
@@ -351,6 +408,13 @@ class FrontierExplorer(Node):
         self.nav_client = ActionClient(self, NavigateToPose, 'navigate_to_pose')
         self.spin_client = ActionClient(self, Spin, 'spin')
         self.backup_client = ActionClient(self, BackUp, 'backup')
+        self.behavior_kind = None
+        self.local_costmap = None
+        self.create_subscription(
+            OccupancyGrid, '/local_costmap/costmap',
+            lambda m: setattr(self, 'local_costmap', m), 1)
+        self.escape_pub = self.create_publisher(Twist, '/cmd_vel_mapper', 10)
+        self.escape_timer = None
         self.last_backup_ns = None
 
         self.start_srv = self.create_service(Empty, '/explore/start', self.handle_start)
@@ -758,6 +822,7 @@ class FrontierExplorer(Node):
         return True
 
     def start_scan(self, why):
+        self.behavior_kind = 'scan'
         self.blacklist = []
         goal = Spin.Goal()
         goal.target_yaw = float(self.scan_yaw)
@@ -786,7 +851,68 @@ class FrontierExplorer(Node):
             sec=int(math.ceil(2.0 * self.backup_dist / max(self.backup_speed, 0.05))) + 2)
         self.emit_event('backup_started', why)
         self.start_behavior(self.backup_client, goal, why)
+        self.behavior_kind = 'backup'
         self.get_logger().info(f'{why}: backing up {self.backup_dist:.2f} m.')
+
+    def lethal_near_robot(self, reach=1.5):
+        """Lethal local costmap cells within reach, in base_link."""
+        g = self.local_costmap
+        if g is None:
+            return None
+        try:
+            t = self.tf_buffer.lookup_transform(g.header.frame_id, self.robot_frame, Time())
+        except TransformException:
+            return None
+        q = t.transform.rotation
+        yaw = math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
+        rx, ry = t.transform.translation.x, t.transform.translation.y
+        info = g.info
+        grid = np.asarray(g.data, dtype=np.int16).reshape(info.height, info.width)
+        ys, xs = np.nonzero(grid >= 100)
+        wx = info.origin.position.x + (xs + 0.5) * info.resolution - rx
+        wy = info.origin.position.y + (ys + 0.5) * info.resolution - ry
+        c, s = math.cos(yaw), math.sin(yaw)
+        bx, by = c * wx + s * wy, -s * wx + c * wy
+        near = np.hypot(bx, by) <= reach
+        return np.stack([bx[near], by[near]], axis=1)
+
+    def escape(self):
+        """Slide out of contact with a wall (Nav2 refused to back up)."""
+        obstacles = self.lethal_near_robot()
+        if obstacles is None:
+            return
+        choice = pick_escape(obstacles, self.escape_dist)
+        if choice is None:
+            self.get_logger().info('Back-up refused and no clear way to slide out.')
+            return
+        direction, length = choice
+        dx, dy = ESCAPE_DIRECTIONS[direction]
+        cmd = Twist()
+        cmd.linear.x = self.escape_speed * dx
+        cmd.linear.y = self.escape_speed * dy
+        ticks = int(math.ceil(length / self.escape_speed / 0.1))
+        self.get_logger().info(
+            f'Back-up refused: touching a wall, sliding {direction} {length:.2f} m.')
+        self.emit_event('escape_started', direction)
+        self.state = SCANNING
+        self.behavior_kind = 'escape'
+        remaining = [ticks]
+
+        def step():
+            if self.state != SCANNING or self.behavior_kind != 'escape':
+                remaining[0] = 0
+            if remaining[0] > 0:
+                self.escape_pub.publish(cmd)
+                remaining[0] -= 1
+                return
+            self.escape_pub.publish(Twist())
+            self.escape_timer.cancel()
+            self.escape_timer = None
+            if self.state == SCANNING and self.behavior_kind == 'escape':
+                self.state = EXPLORING
+
+        self.escape_timer = self.create_timer(
+            0.1, step, clock=Clock(clock_type=ClockType.STEADY_TIME))
 
     def start_behavior(self, client, goal, cancel_reason):
         """Run a Nav2 behavior (Spin, BackUp) and resume afterwards."""
@@ -826,10 +952,14 @@ class FrontierExplorer(Node):
             status = future.result().status
         except Exception:
             status = GoalStatus.STATUS_UNKNOWN
-        self.get_logger().info(f'Scan or back-up ended (status {status}).')
+        kind = self.behavior_kind
+        self.get_logger().info(f'{kind} ended (status {status}).')
         self.scan_handle = None
         if self.state == SCANNING:
             self.state = self.resume_state
+            if (kind == 'backup' and status == GoalStatus.STATUS_ABORTED
+                    and self.state == EXPLORING):
+                self.escape()
 
     def cancel_scan(self):
         self.scan_generation += 1
