@@ -275,6 +275,14 @@ class FrontierExplorer(Node):
         self.map_frame = p('map_frame', 'map').value
         self.scan_yaw = p('scan_yaw', 2.0 * math.pi).value
         self.scan_time_allowance = p('scan_time_allowance', 30.0).value
+        # Look around on its own: one scan before the first goal, and one
+        # more before declaring DONE whenever the map grew since the last
+        # one. While the map is under min_done_cells (0.05 m cells), it never
+        # declares DONE: it scans again, at most tiny_map_scans times, since a
+        # robot facing a wall at the start can see almost nothing.
+        self.initial_scan = p('initial_scan', True).value
+        self.min_done_cells = p('min_done_cells', 4000).value
+        self.tiny_map_scans = p('tiny_map_scans', 3).value
 
         # State
         self.state = IDLE
@@ -300,6 +308,9 @@ class FrontierExplorer(Node):
         self.scan_handle = None
         self.scan_generation = 0
         self.resume_state = EXPLORING
+        self.auto_scans_tiny = 0
+        self.free_at_last_scan = -1
+        self.initial_scan_pending = self.initial_scan
 
         # TF
         self.tf_buffer = tf2_ros.Buffer(cache_time=Duration(seconds=10))
@@ -491,6 +502,14 @@ class FrontierExplorer(Node):
                 self.clears_done += 1
                 self.empty_cycles = 0
                 return
+            if self.cur_free_cells < self.min_done_cells:
+                if self.auto_scans_tiny < self.tiny_map_scans:
+                    self.auto_scans_tiny += 1
+                    self.auto_scan(f'map still tiny ({self.cur_free_cells} free cells)')
+                    return
+            elif self.free_high_water > self.free_at_last_scan:
+                self.auto_scan('looking around once more before finishing')
+                return
             self.empty_cycles += 1
             if self.empty_cycles < self.done_confirm:
                 return
@@ -500,6 +519,10 @@ class FrontierExplorer(Node):
             return
 
         self.empty_cycles = 0
+        if self.initial_scan_pending:
+            self.initial_scan_pending = False
+            if self.auto_scan('first look around'):
+                return
         best = max(frontiers, key=lambda f: f['score'])
         gx, gy = clamp_goal(view, best['x'], best['y'], rx, ry,
                             self.max_goal_distance, self.min_goal_distance,
@@ -705,6 +728,21 @@ class FrontierExplorer(Node):
             response.success = False
             response.message = 'Nav2 spin behavior is not available.'
             return response
+        self.start_scan('Scan requested')
+        response.success = True
+        response.message = 'Scan starting.'
+        return response
+
+    def auto_scan(self, why):
+        """Scan on the explorer's own initiative; False if Nav2 can't."""
+        if self.state == SCANNING or not self.spin_client.server_is_ready():
+            return False
+        self.free_at_last_scan = self.free_high_water
+        self.emit_event('scan_started', why)
+        self.start_scan(f'{why}')
+        return True
+
+    def start_scan(self, why):
 
         if self.state == NAVIGATING:
             self.emit_goal_outcome('goal_cancelled', 'paused for requested scan')
@@ -722,10 +760,7 @@ class FrontierExplorer(Node):
         future = self.spin_client.send_goal_async(goal)
         future.add_done_callback(lambda f, g=generation: self.scan_response(f, g))
 
-        self.get_logger().info('Scan requested: turning in place.')
-        response.success = True
-        response.message = 'Scan starting.'
-        return response
+        self.get_logger().info(f'{why}: turning in place.')
 
     def scan_response(self, future, generation):
         try:
