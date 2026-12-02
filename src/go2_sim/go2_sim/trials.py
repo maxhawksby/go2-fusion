@@ -340,7 +340,8 @@ def _latest_scoreboard_summary(root):
         return json.load(stream)
 
 
-def run_one(args, index, world_path, gt, gt_path, pose, run_seed, out_dir, launch_extra):
+def run_one(args, index, world_path, gt, gt_path, pose, run_seed, out_dir, launch_extra,
+            attempt=0):
     import rclpy
     from rclpy.signals import SignalHandlerOptions
     from nav2_msgs.action import NavigateToPose
@@ -349,8 +350,9 @@ def run_one(args, index, world_path, gt, gt_path, pose, run_seed, out_dir, launc
     from std_srvs.srv import Trigger
 
     # A fresh ROS domain per run: no leftovers can talk to it. Two batches at
-    # once need different --domain-start values (e.g. 50 and 10).
-    domain = args.domain_start + (index % 40)
+    # once need different --domain-start values (e.g. 50 and 10). A retry
+    # moves 20 domains on, away from anything the failed attempt left.
+    domain = args.domain_start + ((index + 20 * attempt) % 40)
     env = os.environ.copy()
     env.update(ROS_DOMAIN_ID=str(domain), ROS_LOCALHOST_ONLY='1',
                IGN_PARTITION=f'go2_sim_trials_{os.getpid()}_{domain}_{index}')
@@ -389,15 +391,26 @@ def run_one(args, index, world_path, gt, gt_path, pose, run_seed, out_dir, launc
     executor.add_node(node)
     started = None
     try:
-        # 1. Wait for the stack: lidar flowing and Nav2 accepting goals.
+        # 1. Wait for the stack: lidar flowing and Nav2 accepting goals. The
+        # action server shows up when Nav2 is configured but rejects goals
+        # until it is active, so ask the lifecycle manager too.
         nav = ActionClient(node, NavigateToPose, '/navigate_to_pose')
+        nav_active = node.create_client(Trigger, '/lifecycle_manager_navigation/is_active')
+        active_call = None
+        nav_is_active = False
         deadline = time.monotonic() + args.startup_timeout
         while time.monotonic() < deadline:
             executor.spin_once(timeout_sec=0.2)
             if launch.poll() is not None:
                 result['end_reason'] = f'sim exited during startup (code {launch.returncode})'
                 return result
-            if node.cloud_seen and nav.server_is_ready():
+            if active_call is not None and active_call.done():
+                nav_is_active = bool(active_call.result() and active_call.result().success)
+                active_call = None
+            if (not nav_is_active and active_call is None
+                    and nav_active.service_is_ready()):
+                active_call = nav_active.call_async(Trigger.Request())
+            if node.cloud_seen and nav.server_is_ready() and nav_is_active:
                 break
         else:
             result['end_reason'] = ('startup timeout: ' + ('Nav2 not ready' if node.cloud_seen
@@ -682,6 +695,14 @@ def run_all(args, world_path, gt, gt_path, out_dir, header, launch_extra, result
             with open(run_world, 'w') as f:
                 f.write(text)
         r = run_one(args, i, run_world, gt, gt_path, pose, run_seed, out_dir, launch_extra)
+        if 'startup' in r['end_reason']:
+            # Nav2's lifecycle manager sometimes hangs configuring the first
+            # server (a Humble startup race), which says nothing about the
+            # explorer. Try the same run once more; its logs replace these.
+            print(f"[trials] run {i + 1}: {r['end_reason']}; trying it once more",
+                  flush=True)
+            r = run_one(args, i, run_world, gt, gt_path, pose, run_seed, out_dir,
+                        launch_extra, attempt=1)
         results.append(r)
         write_results(out_dir, results, header)
         print(f"[trials] run {i + 1}: {r['completeness_pct']:.1f} % in {r['time_s']:.0f} s, "
