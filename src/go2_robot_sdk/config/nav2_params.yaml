@@ -159,15 +159,22 @@ controller_server:
       max_vel_theta: 1.0
       min_speed_xy: 0.0
       max_speed_xy: 0.5
-      min_speed_theta: 0.0
-      # Add high threshold velocity for turtlebot 3 issue.
-      # https://github.com/ROBOTIS-GIT/turtlebot3_simulations/issues/75
-      acc_lim_x: 1.0
+      # Oak stands still for turns in place under 0.3 rad/s and makes those
+      # under 0.8 only sometimes (go2_sim/config/sim.yaml, measured
+      # 2026-11-16). A slower turn in place is a command Oak ignores.
+      min_speed_theta: 0.6
+      # Oak's /odom always reports zero speed, so DWB believes it is standing
+      # still every cycle and only tries speeds reachable in one 0.1 s cycle
+      # from 0: at 1.0 / 2.0 that was 0.1 m/s and 0.2 rad/s, both under
+      # Oak's deadband, and Oak never moved ("Failed to make progress").
+      # These let DWB try the whole speed range each cycle; the
+      # velocity_smoother below still ramps the real commands at 1.0 / 2.0.
+      acc_lim_x: 5.0
       acc_lim_y: 0.0
-      acc_lim_theta: 2.0
-      decel_lim_x: -1.0
+      acc_lim_theta: 20.0
+      decel_lim_x: -5.0
       decel_lim_y: 0.0
-      decel_lim_theta: -2.0
+      decel_lim_theta: -20.0
       vx_samples: 20
       vy_samples: 20
       vtheta_samples: 20
