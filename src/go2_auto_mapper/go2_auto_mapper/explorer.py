@@ -25,7 +25,6 @@ real robot and in the Gazebo Fortress simulator (go2_sim).
 
 import ctypes
 import math
-import os
 import signal
 from collections import deque
 
@@ -559,7 +558,6 @@ class FrontierExplorer(Node):
         self.goal_handle = None
         self.goal_sequence += 1
         self.active_goal_sequence = self.goal_sequence
-        sequence = self.active_goal_sequence
         self.goal_outcome_emitted = False
         sequence = self.goal_sequence
 
@@ -783,49 +781,6 @@ class FrontierExplorer(Node):
             future = handle.cancel_goal_async()
             rclpy.spin_until_future_complete(self, future, timeout_sec=2.0)
 
-        # Write out the last goal, which is otherwise only written when the
-        # next one is sent.
-        if self.nav_log is not None and self.map is not None:
-            self.nav_log.finish(known_cell_count(self.map.data))
-
-    def _cancel_all_goals(self, action_name):
-        """Last resort on shutdown: Nav2 never answered one of our goals, so
-        it may still accept and run it with nobody tracking it. Cancel every
-        goal on that action (a zero goal ID and stamp means all), even other
-        nodes' goals: stopping the robot is the safe outcome.
-
-        Known limit: a goal Nav2 receives only after this cancel is not
-        covered. That needs Nav2 to be failing already (no answer in
-        SHUTDOWN_ACCEPT_WAIT_SEC); the keyboard or joystick still override it.
-        """
-
-        self.get_logger().error(
-            f'Nav2 never answered a {action_name} goal; cancelling all '
-            f'{action_name} goals so the robot stops.'
-        )
-        client = self.create_client(
-            CancelGoal, f'/{action_name}/_action/cancel_goal'
-        )
-        if client.wait_for_service(timeout_sec=1.0):
-            future = client.call_async(CancelGoal.Request())
-            rclpy.spin_until_future_complete(self, future, timeout_sec=2.0)
-        else:
-            self.get_logger().error(
-                f'{action_name} cancel service unavailable. Stop the robot by '
-                f'hand: ros2 service call /{action_name}/_action/cancel_goal '
-                'action_msgs/srv/CancelGoal "{}"'
-            )
-        self.destroy_client(client)
-
-
-# How long stop() waits for Nav2 to answer goals it hasn't accepted yet.
-SHUTDOWN_ACCEPT_WAIT_SEC = 2.0
-
-
-
-
-# How long stop() waits for Nav2 to answer goals it hasn't accepted yet.
-SHUTDOWN_ACCEPT_WAIT_SEC = 2.0
 
 PR_SET_PDEATHSIG = 1  # from <linux/prctl.h>
 
@@ -862,8 +817,6 @@ def main(args=None):
         raise KeyboardInterrupt
 
     previous_sigint_handler = signal.signal(signal.SIGINT, request_shutdown)
-    # SIGTERM (e.g. docker stop) is treated the same way.
-    previous_sigterm_handler = signal.signal(signal.SIGTERM, request_shutdown)
 
     try:
         rclpy.spin(node)
@@ -881,7 +834,6 @@ def main(args=None):
         if rclpy.ok():
             rclpy.shutdown()
         signal.signal(signal.SIGINT, previous_sigint_handler)
-        signal.signal(signal.SIGTERM, previous_sigterm_handler)
 
 
 if __name__ == '__main__':
