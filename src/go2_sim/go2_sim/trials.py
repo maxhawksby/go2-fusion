@@ -138,6 +138,12 @@ def make_monitor(context):
             latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL,
                                  reliability=ReliabilityPolicy.RELIABLE,
                                  history=HistoryPolicy.KEEP_LAST)
+            # Match the explorer's event history (depth 100). With depth 1, a
+            # monitor that discovered the explorer late got only the newest
+            # event (goal_sent) and missed exploration_started.
+            events_qos = QoSProfile(depth=100, durability=DurabilityPolicy.TRANSIENT_LOCAL,
+                                    reliability=ReliabilityPolicy.RELIABLE,
+                                    history=HistoryPolicy.KEEP_LAST)
             self.done = False
             self.measurement_started = False
             self.measurement_started_at = None
@@ -155,7 +161,7 @@ def make_monitor(context):
             self.clock_last = None
             self.create_subscription(Log, '/rosout', self.on_log, 100)
             self.create_subscription(
-                AutoMapperEvent, '/auto_mapper/events', self.on_event, latched)
+                AutoMapperEvent, '/auto_mapper/events', self.on_event, events_qos)
             self.create_subscription(OccupancyGrid, '/map', self.on_map, latched)
             self.create_subscription(Contacts, '/sim/bumper', self.on_contacts, 50)
             self.create_subscription(Odometry, '/sim/ground_truth/odom', self.on_truth, 50)
