@@ -190,7 +190,11 @@ controller_server:
       # robot's center cell, which may come within the inscribed radius
       # (0.2 m) of a wall while the 0.36 m nose is already in it.
       critics: ["RotateToGoal", "Oscillation", "ObstacleFootprint", "GoalAlign", "PathAlign", "PathDist", "GoalDist"]
-      ObstacleFootprint.scale: 0.02
+      # Keep the body away from walls, not just out of them: Oak keeps
+      # moving for about 1 s after a command changes, and its rear corner
+      # swings 0.49 m out when it turns. At 0.02 this critic hardly counted
+      # against PathDist (32), and Oak brushed walls.
+      ObstacleFootprint.scale: 0.2
       PathAlign.scale: 32.0
       PathAlign.forward_point_distance: 0.1
       GoalAlign.scale: 24.0
