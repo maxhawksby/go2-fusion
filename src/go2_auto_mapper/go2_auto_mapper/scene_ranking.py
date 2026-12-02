@@ -101,12 +101,13 @@ def parse_view_description(text):
     return text.strip() or None
 
 
-def build_rank_request(model, facts):
+def build_rank_request(model, facts, extra=None):
     """
     Build the chat-completions payload asking the LLM to score every direction.
 
     facts: one dict per direction with heading_deg, description (or None),
-    unknown_cells and free_m (or None).
+    unknown_cells and free_m (or None). extra: server options merged into the
+    payload, such as vLLM's chat_template_kwargs.
     """
     lines = []
     for i, fact in enumerate(facts, start=1):
@@ -117,7 +118,7 @@ def build_rank_request(model, facts):
             f'Direction {i} (heading {fact["heading_deg"]:.0f} deg): camera: {seen}; '
             f'map: {fact["unknown_cells"]} unknown cells; lidar: {lidar}.'
         )
-    return {
+    payload = {
         'model': model,
         'messages': [{'role': 'user',
                       'content': RANK_PROMPT.format(n=len(facts)) + '\n'.join(lines)}],
@@ -125,6 +126,8 @@ def build_rank_request(model, facts):
         'max_tokens': 80,
         'response_format': {'type': 'json_object'},
     }
+    payload.update(extra or {})
+    return payload
 
 
 def parse_direction_scores(text, count):
@@ -209,7 +212,8 @@ class SceneRanker:
     """
 
     def __init__(self, vlm_url, vlm_model, llm_url, llm_model, timeout, encode,
-                 bins=8, api_key=None, post=post_chat, rank_after=RANK_AFTER_VIEWS):
+                 bins=8, api_key=None, post=post_chat, rank_after=RANK_AFTER_VIEWS,
+                 rank_extra=None):
         self.vlm_url, self.vlm_model = vlm_url, vlm_model
         self.llm_url, self.llm_model = llm_url, llm_model
         self.timeout = timeout
@@ -218,6 +222,7 @@ class SceneRanker:
         self.api_key = api_key
         self.post = post
         self.rank_after = rank_after
+        self.rank_extra = rank_extra
         self.lock = threading.Lock()
         self.jobs = queue.Queue()
         self.scan_id = None
@@ -297,7 +302,8 @@ class SceneRanker:
             pose, facts = self.facts
         filled = [dict(fact, description=descriptions.get(i)) for i, fact in enumerate(facts)]
         try:
-            text = self.post(self.llm_url, build_rank_request(self.llm_model, filled),
+            text = self.post(self.llm_url,
+                             build_rank_request(self.llm_model, filled, self.rank_extra),
                              self.timeout, self.api_key)
             scores, reason = parse_direction_scores(text, len(facts))
         except (OSError, ValueError, KeyError, IndexError) as e:

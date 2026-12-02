@@ -149,6 +149,10 @@ class FrontierExplorer(Node):
         # Describe mode without pictures (an ablation): false sends no view to
         # the VLM, so the text model ranks from the map and lidar numbers alone.
         self.declare_parameter('describe_views', True)
+        # Describe mode: true asks the text model not to reason out loud before
+        # answering (vLLM's enable_thinking switch, for Qwen3 models that think
+        # by default and otherwise spend the whole answer thinking).
+        self.declare_parameter('llm_no_think', False)
         # Folder for the navigation log (nav_log.py); empty is off. NAV_LOG_DIR
         # sets the default, since the RViz panel's Start passes no parameters.
         self.declare_parameter('nav_log_dir', os.environ.get('NAV_LOG_DIR', ''))
@@ -1003,6 +1007,8 @@ class FrontierExplorer(Node):
             llm_url, self.get_parameter('llm_model').value,
             SCENE_REQUEST_TIMEOUT_SEC, encode_jpeg, bins=VIEW_BINS,
             api_key=os.environ.get('VLM_API_KEY'),
+            rank_extra=({'chat_template_kwargs': {'enable_thinking': False}}
+                        if self.get_parameter('llm_no_think').value else None),
         )
         self.scene_ranking = None
         self.scene_describe_views = bool(self.get_parameter('describe_views').value)
