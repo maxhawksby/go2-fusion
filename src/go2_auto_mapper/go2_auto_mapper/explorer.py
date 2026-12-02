@@ -305,7 +305,13 @@ class FrontierExplorer(Node):
         # and more than the footprint's reach (0.45 m to the rear), else the
         # goal sits in the inflation and Nav2 can't place the body there.
         self.goal_clearance = p('goal_clearance', 0.55).value
+        # A goal gets goal_timeout seconds, or goal_time_per_m per meter of
+        # straight-line distance if that is longer: Oak averages about
+        # 0.2 m/s, so a fixed 60 s gave up on far frontiers halfway there,
+        # and the next pick was often back the other way (ping-pong).
         self.goal_timeout = p('goal_timeout', 60.0).value
+        self.goal_time_per_m = p('goal_time_per_m', 10.0).value
+        self.cur_goal_timeout = self.goal_timeout
         self.planning_period = p('planning_period', 2.0).value
         # Near a frontier the lidar already sees past it, so "close enough"
         # for arrival_patience seconds counts as arrived (stops circling).
@@ -649,6 +655,8 @@ class FrontierExplorer(Node):
         now = self.now_ns()
         self.cur_goal = (wx, wy)
         self.goal_sent_time = now
+        self.cur_goal_timeout = max(
+            self.goal_timeout, self.goal_time_per_m * math.hypot(wx - rx, wy - ry))
         self.state = NAVIGATING
         self.near_goal = False
         self.last_progress_pos = (rx, ry)
@@ -764,7 +772,7 @@ class FrontierExplorer(Node):
             elif self.seconds_since(self.last_progress_time) > self.progress_timeout:
                 self.advance('no progress (stuck)')
                 return
-        if self.seconds_since(self.goal_sent_time) > self.goal_timeout:
+        if self.seconds_since(self.goal_sent_time) > self.cur_goal_timeout:
             self.advance('goal timed out')
 
     # ==========================================================
