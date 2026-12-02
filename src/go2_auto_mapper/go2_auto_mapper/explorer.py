@@ -16,8 +16,10 @@ chosen, leaving backing up and spinning to Nav2's own collision-checked
 behaviors. Blacklist entries expire, so no area is given up on for good.
 
 State machine: IDLE -> EXPLORING -> NAVIGATING -> (EXPLORING | DONE).
-SCANNING is a 360 degree turn requested through ~/scan (the RViz AutoMapper
-panel's Scan button); it returns to the state it interrupted.
+SCANNING is a Nav2 behavior run for the explorer: a 360 degree turn
+requested through ~/scan (the RViz AutoMapper panel's Scan button) or on its
+own, or a short collision-checked back-up after a stuck or failed goal. It
+returns to the state it interrupted.
 
 Uses only /map, TF (map -> base_link) and Nav2, so it runs unchanged on the
 real robot and in the Gazebo Fortress simulator (go2_sim).
@@ -44,7 +46,7 @@ from tf2_ros import TransformException
 from action_msgs.msg import GoalStatus
 from builtin_interfaces.msg import Duration as DurationMsg
 from go2_interfaces.msg import AutoMapperEvent
-from nav2_msgs.action import NavigateToPose, Spin
+from nav2_msgs.action import BackUp, NavigateToPose, Spin
 from nav_msgs.msg import OccupancyGrid
 from std_srvs.srv import Empty, Trigger
 from visualization_msgs.msg import Marker, MarkerArray
@@ -283,6 +285,13 @@ class FrontierExplorer(Node):
         self.initial_scan = p('initial_scan', True).value
         self.min_done_cells = p('min_done_cells', 4000).value
         self.tiny_map_scans = p('tiny_map_scans', 3).value
+        # After a stuck or failed goal, back up through Nav2's own
+        # collision-checked BackUp before the next goal. Nav2's recovery tree
+        # backs up at 0.05 m/s, under Oak's 0.15 m/s walking deadband, so
+        # nose-to-wall it never moved. 0 = off.
+        self.backup_dist = p('backup_dist', 0.3).value
+        self.backup_speed = p('backup_speed', 0.2).value
+        self.backup_cooldown = p('backup_cooldown', 15.0).value
 
         # State
         self.state = IDLE
@@ -341,6 +350,8 @@ class FrontierExplorer(Node):
 
         self.nav_client = ActionClient(self, NavigateToPose, 'navigate_to_pose')
         self.spin_client = ActionClient(self, Spin, 'spin')
+        self.backup_client = ActionClient(self, BackUp, 'backup')
+        self.last_backup_ns = None
 
         self.start_srv = self.create_service(Empty, '/explore/start', self.handle_start)
         self.stop_srv = self.create_service(Empty, '/explore/stop', self.handle_stop)
@@ -639,6 +650,8 @@ class FrontierExplorer(Node):
         self.goal_handle = None
         if self.state == NAVIGATING:
             self.state = EXPLORING
+            if status != GoalStatus.STATUS_SUCCEEDED:
+                self.back_up('Nav2 gave up on the goal')
 
     def advance(self, why, outcome='goal_failed'):
         x, y = self.cur_goal
@@ -649,6 +662,8 @@ class FrontierExplorer(Node):
         self.add_blacklist(x, y)
         self.near_goal = False
         self.state = EXPLORING
+        if outcome == 'goal_failed':
+            self.back_up(why)
 
     def abandon_goal(self):
         """Cancel the goal in flight and ignore any reply about it."""
@@ -743,24 +758,48 @@ class FrontierExplorer(Node):
         return True
 
     def start_scan(self, why):
-
-        if self.state == NAVIGATING:
-            self.emit_goal_outcome('goal_cancelled', 'paused for requested scan')
-            self.abandon_goal()
-        self.resume_state = IDLE if self.state == IDLE else EXPLORING
         self.blacklist = []
-        self.empty_cycles = 0
-        self.state = SCANNING
-
         goal = Spin.Goal()
         goal.target_yaw = float(self.scan_yaw)
         goal.time_allowance = DurationMsg(sec=int(self.scan_time_allowance))
+        self.start_behavior(self.spin_client, goal, 'paused for requested scan')
+        self.get_logger().info(f'{why}: turning in place.')
+
+    def back_up(self, why):
+        """Back up a little through Nav2 (it checks for obstacles behind).
+
+        Only between goals and at most once per backup_cooldown, so a robot
+        that can't back up either doesn't loop here.
+        """
+        if (self.backup_dist <= 0.0 or self.state != EXPLORING
+                or not self.backup_client.server_is_ready()):
+            return
+        now = self.now_ns()
+        if (self.last_backup_ns is not None
+                and (now - self.last_backup_ns) * 1e-9 < self.backup_cooldown):
+            return
+        self.last_backup_ns = now
+        goal = BackUp.Goal()
+        goal.target.x = float(self.backup_dist)
+        goal.speed = float(self.backup_speed)
+        goal.time_allowance = DurationMsg(
+            sec=int(math.ceil(2.0 * self.backup_dist / max(self.backup_speed, 0.05))) + 2)
+        self.emit_event('backup_started', why)
+        self.start_behavior(self.backup_client, goal, why)
+        self.get_logger().info(f'{why}: backing up {self.backup_dist:.2f} m.')
+
+    def start_behavior(self, client, goal, cancel_reason):
+        """Run a Nav2 behavior (Spin, BackUp) and resume afterwards."""
+        if self.state == NAVIGATING:
+            self.emit_goal_outcome('goal_cancelled', cancel_reason)
+            self.abandon_goal()
+        self.resume_state = IDLE if self.state == IDLE else EXPLORING
+        self.empty_cycles = 0
+        self.state = SCANNING
         self.scan_generation += 1
         generation = self.scan_generation
-        future = self.spin_client.send_goal_async(goal)
+        future = client.send_goal_async(goal)
         future.add_done_callback(lambda f, g=generation: self.scan_response(f, g))
-
-        self.get_logger().info(f'{why}: turning in place.')
 
     def scan_response(self, future, generation):
         try:
@@ -773,7 +812,7 @@ class FrontierExplorer(Node):
                 handle.cancel_goal_async()
             return
         if handle is None or not handle.accepted:
-            self.get_logger().warn('Nav2 rejected the scan.')
+            self.get_logger().warn('Nav2 rejected the scan or back-up.')
             self.state = self.resume_state
             return
         self.scan_handle = handle
@@ -787,7 +826,7 @@ class FrontierExplorer(Node):
             status = future.result().status
         except Exception:
             status = GoalStatus.STATUS_UNKNOWN
-        self.get_logger().info(f'Scan ended (status {status}).')
+        self.get_logger().info(f'Scan or back-up ended (status {status}).')
         self.scan_handle = None
         if self.state == SCANNING:
             self.state = self.resume_state
