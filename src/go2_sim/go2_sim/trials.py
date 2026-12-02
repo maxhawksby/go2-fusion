@@ -348,10 +348,12 @@ def run_one(args, index, world_path, gt, gt_path, pose, run_seed, out_dir, launc
     from rclpy.executors import SingleThreadedExecutor
     from std_srvs.srv import Trigger
 
-    domain = 50 + (index % 40)   # a fresh ROS domain per run: no leftovers can talk to it
+    # A fresh ROS domain per run: no leftovers can talk to it. Two batches at
+    # once need different --domain-start values (e.g. 50 and 10).
+    domain = args.domain_start + (index % 40)
     env = os.environ.copy()
     env.update(ROS_DOMAIN_ID=str(domain), ROS_LOCALHOST_ONLY='1',
-               IGN_PARTITION=f'go2_sim_trials_{os.getpid()}_{index}')
+               IGN_PARTITION=f'go2_sim_trials_{os.getpid()}_{domain}_{index}')
     logs = os.path.join(out_dir, 'logs')
     os.makedirs(logs, exist_ok=True)
     tag = f'run_{index + 1:02d}'
@@ -608,6 +610,9 @@ def main(argv=None):
     parser.add_argument('--startup-timeout', type=float, default=180.0,
                         help='seconds for the simulator and Nav2 to come up')
     parser.add_argument('--world', default='placeholder_rooms')
+    parser.add_argument('--domain-start', type=int, default=50,
+                        help='first ROS domain; each run uses the next one (up to 40). '
+                        'Run two batches at once with different values, e.g. 50 and 10')
     parser.add_argument('--floor-objects', type=int, default=3,
                         help='backpack-sized boxes (0.2 m tall) placed at random on open '
                         'floor each run, seeded like the start pose (0 = none)')
