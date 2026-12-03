@@ -1658,9 +1658,12 @@ class FrontierExplorer(Node):
             self.get_logger().info('Turning in place to scan the surroundings.')
 
     def start_scan_step(self):
-        """Send the next piece of a stepped scan, starting a new scan if none
-        is under way (or the last one was left more than a minute ago)."""
+        """
+        Send the next piece of a stepped scan.
 
+        A new scan starts if none is under way, or if the last one was left
+        more than a minute ago.
+        """
         now = time.monotonic()
         fresh = self.scan_plan is None or (
             self.scan_plan_started is not None
@@ -1692,10 +1695,13 @@ class FrontierExplorer(Node):
                 f'({math.degrees(plan.coverage()):.0f} deg covered so far).')
 
     def scan_step_result(self, status):
-        """Note how a scan step ended. Return None while the stepped scan goes
-        on (the next step is queued), or the status the whole scan should be
-        handled with once it is over: 4 if it covered enough, else 6."""
+        """
+        Note how a scan step ended.
 
+        Return None while the stepped scan goes on (the next step is queued),
+        or the status the whole scan should be handled with once it is over:
+        4 if it covered enough, else 6.
+        """
         plan = self.scan_plan
         plan.record(status == 4)
         if status != 4:
