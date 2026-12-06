@@ -28,19 +28,7 @@ To get there, Oak needs **autonomous mapping**: it moves on its own, with no one
 
 ## The map
 
-Think of the wiki as a map of Oak. This page is the center; seven hubs branch off it, and each hub links to one page per program. Every page ends with how that part breaks and who to ask.
-
-```mermaid
-graph LR
-  Oak((Oak))
-  Oak --- Driving
-  Oak --- Driver
-  Oak --- Senses
-  Oak --- MapsNav[Maps & Nav]
-  Oak --- Brains
-  Oak --- Lab[Lab setup]
-  Oak --- Team
-```
+Think of the wiki as a map of Oak (the live wiki draws it on the right). This page is the center; seven hubs branch off it, and each hub links to one page per program. Every page ends with how that part breaks and who to ask.
 
 - [Driving](docs/wiki/driving.md): keyboard, gamepad, RViz panels, and twist_mux, the referee.
 - [Driver](docs/wiki/driver.md): the one program that talks to the real robot, over Wi-Fi or Ethernet.
@@ -100,7 +88,7 @@ Max Hawksby, Luis (LuisMend12), Noah Steinberg, Adib Rouf, and Jeth. Meet everyo
 
 ## Credits and license
 
-Built on [go2_ros2_sdk](https://github.com/abizovnuralem/go2_ros2_sdk) by @abizovnuralem, using [@tfoldi](https://github.com/tfoldi)'s [go2-webrtc](https://github.com/tfoldi/go2-webrtc), with thanks to its contributors and the TheRoboVerse community. Includes Riley Francis's [ROS2-LLM-Nav](https://github.com/RileyFrancis/ROS2-LLM-Nav) and [J. Francis's COCO detector](https://github.com/jfrancis71/ros2_coco_detector).
+Built on [go2_ros2_sdk](https://github.com/abizovnuralem/go2_ros2_sdk) by @abizovnuralem, using [@tfoldi](https://github.com/tfoldi)'s [go2-webrtc](https://github.com/tfoldi/go2-webrtc), with thanks to its contributors and the TheRoboVerse community. Includes Riley Francis's ROS2-LLM-Nav (a private repo) and [J. Francis's COCO detector](https://github.com/jfrancis71/ros2_coco_detector).
 
 BSD 2-clause License. See [LICENSE](LICENSE).
 

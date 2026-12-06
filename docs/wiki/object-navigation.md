@@ -46,7 +46,7 @@ When you publish an ID on `/navigate_to_object`, this node locks onto that objec
 
 ## Who's on it and what's next
 
-Written by Riley Francis in [ROS2-LLM-Nav](https://github.com/RileyFrancis/ROS2-LLM-Nav). Nobody is working on it this week. Max's map memory (objects remembered on the map), merged with people tracking, made two small style fixes here: a bad JSON message is now the only error it catches, and the file ends with a newline. TODO(Max): who owns object navigation next, and whether it should go through Nav2 for obstacle avoidance.
+Written by Riley Francis in ROS2-LLM-Nav (a private repo). Nobody is working on it this week. Max's map memory (objects remembered on the map), merged with people tracking, made two small style fixes here: a bad JSON message is now the only error it catches, and the file ends with a newline. TODO(Max): who owns object navigation next, and whether it should go through Nav2 for obstacle avoidance.
 
 ## The code
 

@@ -30,7 +30,7 @@ Part of: [Senses](senses.md)
 
 **The older detector.** `coco_detector` is a second, older detector that uses a different network (MobileNet, from the torchvision library). It publishes the standard ROS message `vision_msgs/Detection2DArray` on `/detected_objects`, with a default confidence cut-off of 0.5 (it was 0.9, which missed most objects) and no positions or memory. It is kept for now and is planned to be retired (see [Decisions](decisions.md), follow-up 3).
 
-**Settings.** `object_detection` was written by Riley Francis in [ROS2-LLM-Nav](https://github.com/RileyFrancis/ROS2-LLM-Nav); its pose topic was renamed from `/detected_objects` to `/detected_objects/poses` when it came into this repo, and later replaced by the labeled markers on `/detected_objects/markers`. Its parameters:
+**Settings.** `object_detection` was written by Riley Francis in ROS2-LLM-Nav (a private repo); its pose topic was renamed from `/detected_objects` to `/detected_objects/poses` when it came into this repo, and later replaced by the labeled markers on `/detected_objects/markers`. Its parameters:
 
 | Parameter | Default | Meaning |
 | --- | --- | --- |
