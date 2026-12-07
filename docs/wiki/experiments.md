@@ -80,7 +80,7 @@ Times are local (EST). Branches named max/automapper-sim* are local experiment b
 - Measurement finding: both default runs exposed a start-boundary mismatch. The independent scorer counted `/odom` from process creation while the scoreboard began at `exploration_started`; startup-scan drift caused distance parity failures. The runner now waits for the same structured start event and resets physical distance, odometry and collisions there. This measurement correction still needs one short simulator confirmation.
 
 ## 2026-11-07 16:27 - Step 5: try shorter checked recovery moves
-- Branch: `noah/feat/recovery-steps` (`ef1fac3`), based on master after step 4. Compared against: the step-4 diagnosis; this was a two-run smoke test, not a statistical comparison.
+- Branch: `archive/noah/feat/recovery-steps` (`ef1fac3`), based on master after step 4. Compared against: the step-4 diagnosis; this was a two-run smoke test, not a statistical comparison.
 - Hypothesis: when the normal 0.30 m recovery does not fit, a 0.15 m or 0.08 m move can safely get Oak out of the doorway latch.
 - Change: try 0.30, 0.15 and 0.08 m in that order. Every candidate keeps the same full-body costmap, live-scan, stale-sensor and drift checks.
 - Runs:
@@ -174,7 +174,7 @@ Times are local (EST). Branches named max/automapper-sim* are local experiment b
 - Next: the latch itself (step 2).
 
 ## 2026-11-06 11:32 - Step 0: base = master + Noah's scoreboard (#47)
-- Branch: max/automapper-sim (local: master 714de91 + #47 + frontier markers for watching). Compared against: the baseline batch.
+- Branch: archive/max/automapper-sim (local: master 714de91 + #47 + frontier markers for watching). Compared against: the baseline batch.
 - Hypothesis: #47 changes nothing about how Oak explores; it only measures.
 - Change: none to exploring.
 - Runs:

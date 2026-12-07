@@ -19,7 +19,7 @@ Voice has two halves.
 
 **Speech out (text to Oak's speaker).** The `tts_node` program in `speech_processor` listens on the `/tts` topic. When text arrives, it turns it into audio (*TTS*, text to speech), cuts the audio into small pieces, and sends them to Oak's speaker as commands on `/webrtc_req`. On `master` the voice comes from **ElevenLabs**, a paid online service, so it needs an `ELEVENLABS_API_KEY`.
 
-**Piper, the free local voice.** Jeth added **Piper**, a text-to-speech model that runs on your own computer, and made it the default; that work is now on branch `jeth/feat/tts-node`, rebased onto `master` on 2026-10-30. Noah's review branch `noah/tts-piper-review` tried to fix how the audio is uploaded: it checks the audio file and sends it in pieces through the robot's "megaphone" audio mode (AudioHub API 4003), with tests. Its pull request (#13) was closed without merging on 2026-10-26, noted as not working.
+**Piper, the free local voice.** Jeth added **Piper**, a text-to-speech model that runs on your own computer, and made it the default; that work is now on branch `archive/jeth/feat/tts-node`, rebased onto `master` on 2026-10-30. Noah's review branch `archive/noah/tts-piper-review` tried to fix how the audio is uploaded: it checks the audio file and sends it in pieces through the robot's "megaphone" audio mode (AudioHub API 4003), with tests. Its pull request (#13) was closed without merging on 2026-10-26, noted as not working.
 
 Example: publishing `ros2 topic pub --once /tts std_msgs/String "data: 'Hello, I am Oak'"` makes Oak say that sentence, if `tts_node` is running with a working voice.
 
@@ -27,7 +27,7 @@ Example: publishing `ros2 topic pub --once /tts std_msgs/String "data: 'Hello, I
 
 - [LLM agent](llm-agent.md): the receiver for speech in. Note that Adib's new Ollama agent disables the old `speech_bridge` server, so speech in has nothing to talk to on that branch yet.
 - [Go2 driver](go2-driver.md): carries `/webrtc_req` audio commands to the robot.
-- The Oak Control dashboard (Noah, branch `feat/desktop-app-prototype`; pull request #14 was closed without merging on 2026-10-26) has its own push-to-talk button in the browser and can publish `/tts`. See [People](people.md).
+- The Oak Control dashboard (Noah, branch `archive/feat/desktop-app-prototype`; pull request #14 was closed without merging on 2026-10-26) has its own push-to-talk button in the browser and can publish `/tts`. See [People](people.md).
 
 | Topic or address | What travels on it |
 | --- | --- |
@@ -73,4 +73,4 @@ Speech out, inside the container (with the robot connected and an ElevenLabs key
 ros2 run speech_processor tts_node
 ```
 
-<!-- sources: host_tools/speech_to_text/README.md and vad_listen.py; src/speech_processor/speech_processor/tts_node.py; src/go2_robot_sdk/launch/robot.launch.py (ELEVENLABS_API_KEY); src/go2_llm_agent/README.md; docs/FUSION.md row 5; docs/TEST_LOG.md 2026-10-11; origin/jeth/feat/tts (43c242d); origin/noah/tts-piper-review (60fbe57, PR #13); origin/feat/desktop-app-prototype host_tools/control_dashboard/README.md (PR #14); origin/adib/feat/llm-agent README; team updates (Jeth, Noah) week of 2026-10-18 -->
+<!-- sources: host_tools/speech_to_text/README.md and vad_listen.py; src/speech_processor/speech_processor/tts_node.py; src/go2_robot_sdk/launch/robot.launch.py (ELEVENLABS_API_KEY); src/go2_llm_agent/README.md; docs/FUSION.md row 5; docs/TEST_LOG.md 2026-10-11; origin/jeth/feat/tts (43c242d); archive/noah/tts-piper-review (60fbe57, PR #13); archive/feat/desktop-app-prototype host_tools/control_dashboard/README.md (PR #14); origin/adib/feat/llm-agent README; team updates (Jeth, Noah) week of 2026-10-18 -->
