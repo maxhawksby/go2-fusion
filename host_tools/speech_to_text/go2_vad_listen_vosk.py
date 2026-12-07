@@ -115,6 +115,7 @@ VOSK_MODEL_NAME = "vosk-model-small-en-us-0.15"
 DEBUG_OUT_DIR = os.environ.get("DEBUG_OUT_DIR", "debug_recordings")
 _mic = os.environ.get("MIC_DEVICE")  # optional sounddevice input device index or name
 MIC_DEVICE = int(_mic) if _mic and _mic.isdigit() else (_mic or None)
+MIC_OPEN_TRIES = 3              # WSL sometimes times out starting the microphone; retry this many times
 
 # WAKE PHRASE
 WAKE_PHRASE = "oak"        # say "hey oak sit" in one go, or "hey oak", pause, then "sit"
@@ -187,9 +188,11 @@ _SECONDS_PATTERN = re.compile(r"\b(" + "|".join(_SPOKEN_SECONDS) + r")\b")
 
 
 def move_seconds(name: str, text: str) -> float:
-    """How long a move should last: the number of seconds said in the utterance, else its default."""
-    match = _SECONDS_PATTERN.search(normalize_text(text))
-    return float(_SPOKEN_SECONDS[match.group(1)]) if match else MOVES[name][3]
+    """How long a move should last: the number of seconds said in the utterance, else its default.
+    If Vosk hears more than one number ("back for one three seconds"), the last one wins: it is
+    the one right before "seconds", and the earlier one is usually a misheard "for"."""
+    numbers = _SECONDS_PATTERN.findall(normalize_text(text))
+    return float(_SPOKEN_SECONDS[numbers[-1]]) if numbers else MOVES[name][3]
 
 
 def duration_phrases(kw: str) -> list:
@@ -875,6 +878,35 @@ def make_connection():
     # return UnitreeWebRTCConnection(WebRTCConnectionMethod.LocalAP)
 
 
+def open_mic_stream(callback, tries: int = MIC_OPEN_TRIES):
+    """Open and start this computer's microphone. PortAudio picks the block size and uses its
+    high latency setting: small fixed blocks often time out under WSL ("Wait timed out"). The
+    segmenter re-cuts whatever chunk size arrives into 30 ms frames."""
+    for attempt in range(1, tries + 1):
+        stream = sd.RawInputStream(
+            samplerate=RATE,
+            channels=1,
+            dtype="int16",
+            blocksize=0,
+            latency="high",
+            device=MIC_DEVICE,
+            callback=callback,
+        )
+        try:
+            stream.start()
+            return stream
+        except sd.PortAudioError as e:
+            stream.close()
+            if attempt == tries:
+                raise SystemExit(
+                    f"[mic] could not start the microphone after {tries} tries: {e}\n"
+                    f"Check that a microphone is connected and allowed (Windows: Settings > Privacy > "
+                    f"Microphone), try another device with MIC_DEVICE, or run this script from Windows Python."
+                )
+            print(f"[mic] microphone did not start ({e}), retrying...", file=sys.stderr)
+            time.sleep(0.5)
+
+
 async def mic_main():
     """This computer's microphone -> same filters, VAD and Vosk -> commands over the robot's WebRTC connection."""
     global utterance_queue, robot_conn
@@ -888,24 +920,20 @@ async def mic_main():
             print(f"[mic] {status}", file=sys.stderr)
         loop.call_soon_threadsafe(audio_q.put_nowait, bytes(indata))
 
-    print(f"Connecting to the robot at {ROBOT_IP} over WebRTC (the ROS driver must not hold the connection)...")
-    try:
-        robot_conn = make_connection()
-        await robot_conn.connect()
-    except Exception as e:
-        print(f"[webrtc] could not connect to the robot: {e}", file=sys.stderr)
-        return
+    # Open the microphone first, so a microphone problem stops the script before it touches the robot.
+    with open_mic_stream(on_audio):
+        print(f"Connecting to the robot at {ROBOT_IP} over WebRTC (the ROS driver must not hold the connection)...")
+        try:
+            robot_conn = make_connection()
+            await robot_conn.connect()
+        except Exception as e:
+            print(f"[webrtc] could not connect to the robot: {e}", file=sys.stderr)
+            return
 
-    asyncio.create_task(transcription_worker())
+        asyncio.create_task(transcription_worker())
+        while not audio_q.empty():  # drop the audio that piled up while connecting
+            audio_q.get_nowait()
 
-    with sd.RawInputStream(
-        samplerate=RATE,
-        channels=1,
-        dtype="int16",
-        blocksize=FRAME_SAMPLES,
-        device=MIC_DEVICE,
-        callback=on_audio,
-    ):
         print(f"Listening via this computer's microphone... say '{WAKE_PHRASE}' followed by a command "
               f"(e.g. '{WAKE_PHRASE} sit').")
         print("Press Ctrl+C to stop.\n")
@@ -1005,14 +1033,7 @@ def debug_main():
     print("Press Ctrl+C to stop.\n")
 
     count = 0
-    with sd.RawInputStream(
-        samplerate=RATE,
-        channels=1,
-        dtype="int16",
-        blocksize=FRAME_SAMPLES,
-        device=MIC_DEVICE,
-        callback=on_audio,
-    ):
+    with open_mic_stream(on_audio):
         while True:
             try:
                 chunk = audio_q.get(timeout=0.5)

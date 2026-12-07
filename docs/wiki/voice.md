@@ -2,7 +2,7 @@
 title: Voice
 parent: brains
 code: [host_tools/speech_to_text/**, src/speech_processor/**]
-verified: 767dc1d818fb
+verified: af38fe2d8ea3
 ---
 
 # Voice
@@ -46,6 +46,7 @@ Example: publishing `ros2 topic pub --once /tts std_msgs/String "data: 'Hello, I
 - **TTS was not tested in the 2026-10-11 lab session** because it needed an ElevenLabs key ([Test log](test-log.md)).
 - **No key, no voice on `master`:** the launch files pass `ELEVENLABS_API_KEY` from the environment; if it is empty, nothing is spoken.
 - **Oak takes one WebRTC connection at a time.** The Vosk script's `mic` mode, and both scripts that listen through Oak's microphone, open their own connection, so the `go2_robot_sdk` driver cannot be connected over WebRTC at the same time.
+- **The microphone can fail to start in WSL** ("Wait timed out"). The Vosk script now opens it with settings that start reliably and retries a few times; if it still fails, run it from Windows Python.
 - **Microphone in WSL is flaky.** Run `vad_listen.py` from Windows Python if you can.
 - **Docker Desktop on Windows** needs port 8000 published in `docker-compose.windows.yml` for the microphone tool to reach the agent; today that file publishes only the Foxglove port.
 - Riley tuned the audio pieces to 4 KB every 0.2 s and fixed the audio topic name ([Decisions](decisions.md), row 5). That still needs a robot test.
