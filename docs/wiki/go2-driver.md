@@ -50,7 +50,7 @@ Other launch files (`robot_cpp`, `navigation`, `mapping`, `webrtc_web`) are vari
 
 ## Who's on it and what's next
 
-Luis ported reconnect, drop detection and the stop fix. Adib is next looking at odometry reliability and turn accuracy. Max's stop on stale sensors moved to pull request [#46](https://github.com/maxhawksby/go2-fusion/pull/46) (`max/fix/sensor-watchdog`, opened 2026-11-06, still open). The earlier pull request (#20, branch `max/fix/nav-obstacle-safety`) was closed without merging on 2026-10-26. TODO(owner): an owner for this package.
+Luis ported reconnect, drop detection and the stop fix. Adib is next looking at odometry reliability and turn accuracy. Max's stop on stale sensors moved to pull request [#46](https://github.com/maxhawksby/go2-fusion/pull/46) (`max/fix/sensor-watchdog`, opened 2026-11-06, still open). The earlier pull request (#20, branch `archive/max/fix/nav-obstacle-safety`) was closed without merging on 2026-10-26. TODO(owner): an owner for this package.
 
 ## The code
 

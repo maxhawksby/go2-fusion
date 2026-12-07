@@ -105,9 +105,9 @@ Sources:
 - Keyboard publishes only while held, then one stop: docs/wiki/keyboard-teleop.md; docs/wiki/decisions.md row 16
 - Access details kept out: docs/wiki/decisions.md row 14
 - Auto mapper work: git log Oct 14-19 (LuisMend12, PRs #2-#8); docs/wiki/auto-mapper.md
-- TTS: origin/jeth/feat/tts (jevgome), origin/noah/tts-piper-review
+- TTS: origin/jeth/feat/tts (jevgome), archive/noah/tts-piper-review
 - AI agent: origin/adib/feat/llm-agent ("ollama agent instead of riley gpt")
-- Dashboard: origin/feat/desktop-app-prototype (Noah Steinberg; host_tools/control_dashboard, go2_dashboard_bridge, docs/DASHBOARD_LAB_GUIDE.md)
+- Dashboard: archive/feat/desktop-app-prototype (Noah Steinberg; host_tools/control_dashboard, go2_dashboard_bridge, docs/DASHBOARD_LAB_GUIDE.md)
 - Computer vision memory: origin/feat/yolo-map-memory (Max Hawksby)
 - Current work: not kept here since 2026-11-11; see GitHub issues (goal issue #58) and docs/wiki/roadmap.md
 - Automatic checks: .github/workflows/ros_build.yaml

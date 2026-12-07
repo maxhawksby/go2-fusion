@@ -18,16 +18,16 @@ Discussion and day-by-day detail: issue #136 (proposal) and issue #129 (run log)
 
 ## Simulator batches
 
-All use the simulator with Oak's measured limits (branch `max/exp/sim-matches-oak`), world `placeholder_rooms`, seeds 33000-33009, 10 runs, 900 s cap.
+All use the simulator with Oak's measured limits (branch `archive/max/exp/sim-matches-oak`), world `placeholder_rooms`, seeds 33000-33009, 10 runs, 900 s cap.
 
 | Arm | Branch | Finished | Mean mapped | Watch cancels / goals | Batch |
 |---|---|---:|---:|---:|---|
 | Control (recovery-speed fix) | `max/fix/recovery-move-under-deadband` | 0/10 | 77.0 % | 194 / 327 | [43958186228](https://github.com/maxhawksby/go2-fusion/actions/runs/43958186228) |
-| Gated watch, 3.5 s at goal start | `max/fix/obstacle-watch-gated` | 0/10 | 77.0 % | 180 / 328 | same |
+| Gated watch, 3.5 s at goal start | `archive/max/fix/obstacle-watch-gated` | 0/10 | 77.0 % | 180 / 328 | same |
 | Flat grace, obstacle must last 2.5 s | commit `682dbdc` | 6/10 | 88.3 % | 58 / 175 | same |
-| Wider Nav2 padding | `max/exp/nav2-keep-clear` | 0/10 | 77.4 % | 219 / 357 | [43972883323](https://github.com/maxhawksby/go2-fusion/actions/runs/43972883323) |
-| Zero command latency | `max/exp/sim-no-latency` | 1/10 | 63.3 % | 100 / 220 | [43977103186](https://github.com/maxhawksby/go2-fusion/actions/runs/43977103186) |
-| Control with cancel poses logged | `max/exp/watch-cancel-pose` | 0/10 | 76.1 % | 200 cancels | [43968354461](https://github.com/maxhawksby/go2-fusion/actions/runs/43968354461) |
+| Wider Nav2 padding | `archive/max/exp/nav2-keep-clear` | 0/10 | 77.4 % | 219 / 357 | [43972883323](https://github.com/maxhawksby/go2-fusion/actions/runs/43972883323) |
+| Zero command latency | `archive/max/exp/sim-no-latency` | 1/10 | 63.3 % | 100 / 220 | [43977103186](https://github.com/maxhawksby/go2-fusion/actions/runs/43977103186) |
+| Control with cancel poses logged | `archive/max/exp/watch-cancel-pose` | 0/10 | 76.1 % | 200 cancels | [43968354461](https://github.com/maxhawksby/go2-fusion/actions/runs/43968354461) |
 
 Earlier 300 s batches: recovery-speed fix took runs ending stuck from 7/10 to 0/10 and mean mapped from 25.2 % to 54.6 % ([43936830662](https://github.com/maxhawksby/go2-fusion/actions/runs/43936830662)).
 

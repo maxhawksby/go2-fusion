@@ -54,6 +54,7 @@ Part of: [Team](team.md)
 
 - **Claim your work.** Tell your agent what you're starting; it opens or finds the issue, tags the page, and assigns you, so your name shows on the map.
 - **Put your name on your branch.** Start it with your id from [hypatia.yml](../hypatia.yml): `max/fix/nav-obstacle-safety`. Anyone can see who owns it.
+- **Old branches are kept as tags.** A branch that is finished or abandoned is deleted and saved as the tag `archive/<branch>`, so the branch list shows only live work. Read one with `git fetch origin tag archive/<branch>`. Bring one back with `git push origin archive/<branch>:refs/heads/<branch>`.
 - **Say what each commit does.** One short sentence, starting with the part of Oak it touches: `Auto mapper: skip frontiers it can't reach`. Your branch's messages show on your People tab, so they tell the team what you're on.
 - **Ask for review.** A pull request with Who, What, Why, Before and After posts to #feature-revisions. A check called `review-gate` reads the files it changes and labels it. `tier:high` is Oak's software and needs one teammate's approval. `tier:medium` is team tooling, agent rules and code that cannot move Oak (the scoreboard, the simulator, tests) and needs one approval, or Max merges it. `tier:low` is wiki pages and guides and merges by itself once the checks pass. Claude also reviews every pull request that is not a draft, and answers when a teammate writes `@claude` in a comment. Adding the `ready-for-agent` label to an issue starts Claude on it: it opens a pull request for review and never merges. Full steps: [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
@@ -63,4 +64,4 @@ Part of: [Team](team.md)
 - **@abizovnuralem** and contributors wrote [go2_ros2_sdk](https://github.com/abizovnuralem/go2_ros2_sdk), the base of the driver. Go there for upstream support.
 - **@tfoldi** wrote [go2-webrtc](https://github.com/tfoldi/go2-webrtc), used to connect over Wi-Fi.
 
-<!-- sources: team updates week of 2026-10-18 (contract); git log --all authors; gh pr list (PRs #6, #7, #9, #10, #11, #13, #14 and authors); origin/feat/desktop-app-prototype host_tools/control_dashboard/README.md and src/go2_dashboard_bridge/README.md; origin/jeth/feat/tts (jevgome); origin/adib/feat/llm-agent; docs/FUSION.md; README.md credits -->
+<!-- sources: team updates week of 2026-10-18 (contract); git log --all authors; gh pr list (PRs #6, #7, #9, #10, #11, #13, #14 and authors); archive/feat/desktop-app-prototype host_tools/control_dashboard/README.md and src/go2_dashboard_bridge/README.md; origin/jeth/feat/tts (jevgome); origin/adib/feat/llm-agent; docs/FUSION.md; README.md credits -->

@@ -66,6 +66,6 @@ The three most common lab problems, from the records:
 
 ## Who's on it and what's next
 
-Noah documented a repeatable lab-testing workflow for his dashboard (`docs/DASHBOARD_LAB_GUIDE.md` on branch `feat/desktop-app-prototype`). That branch will not land: its pull request [#14](https://github.com/maxhawksby/go2-fusion/pull/14) was closed without merging on 2026-10-26. TODO(noah): is anything in `DASHBOARD_LAB_GUIDE.md` still worth copying into this checklist?
+Noah documented a repeatable lab-testing workflow for his dashboard (`docs/DASHBOARD_LAB_GUIDE.md` on branch `archive/feat/desktop-app-prototype`). That branch will not land: its pull request [#14](https://github.com/maxhawksby/go2-fusion/pull/14) was closed without merging on 2026-10-26. TODO(noah): is anything in `DASHBOARD_LAB_GUIDE.md` still worth copying into this checklist?
 
-<!-- sources: docker/LAB_CHECKLIST.md (folded in here and deleted 2026-10-22); docs/WINDOWS_SETUP.md (lab details: ask the lab, never commit); docs/FUSION.md row 14; README.md step 3; src/go2_robot_sdk/go2_robot_sdk/main.py (retry with backoff); infrastructure/webrtc/connection_health.py (5 s stall); docs/TEST_LOG.md data stall note; origin/feat/desktop-app-prototype docs/DASHBOARD_LAB_GUIDE.md. Lab network name and robot IP deliberately omitted. -->
+<!-- sources: docker/LAB_CHECKLIST.md (folded in here and deleted 2026-10-22); docs/WINDOWS_SETUP.md (lab details: ask the lab, never commit); docs/FUSION.md row 14; README.md step 3; src/go2_robot_sdk/go2_robot_sdk/main.py (retry with backoff); infrastructure/webrtc/connection_health.py (5 s stall); docs/TEST_LOG.md data stall note; archive/feat/desktop-app-prototype docs/DASHBOARD_LAB_GUIDE.md. Lab network name and robot IP deliberately omitted. -->
