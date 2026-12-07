@@ -27,5 +27,5 @@ setup(
             "front_leg_controller = front_leg_controller.front_leg_controller:main",
             'sit_controller = front_leg_controller.sit_controller:main',
         ],
-},
+    },
 )
