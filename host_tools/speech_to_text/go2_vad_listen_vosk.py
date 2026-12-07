@@ -129,12 +129,18 @@ SPORT_TOPIC = "rt/api/sport/request"
 WEBRTC_SEND_TIMEOUT_SEC = 3.0  # mic mode: how long to wait for the robot to answer a command
 
 # MOVES (mic mode only): each spoken move is a short burst, then the robot stops by itself.
+# Add a number of seconds to choose how long: "oak forward three", "oak turn left two seconds",
+# "oak back for four seconds" (one to MAX_MOVE_SEC, said as words). Without one, the move
+# lasts its default seconds below.
 # Speeds are m/s (x forward, y left) and rad/s (z, counterclockwise = left). While a move runs,
 # "stop" / "halt" / "freeze" works without the wake phrase, and any new command cancels it.
 MOVE_API_ID = 1008
 MOVE_SEND_HZ = 10              # Move must be repeated or the robot stops on its own
+MAX_MOVE_SEC = 10              # longest move you can ask for by voice
+NUMBER_WORDS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]
 MOVES = {
     # name:      (x,    y,   z,    seconds, [spoken keywords / phrases])
+    # seconds = default length when no number is said
     "Forward":   (0.4,  0.0, 0.0,  2.0, ["forward", "go forward", "move forward", "walk forward"]),
     "Backward":  (-0.3, 0.0, 0.0,  1.5, ["back", "backward", "go back", "move back", "back up"]),
     "TurnLeft":  (0.0,  0.0, 0.8,  2.0, ["turn left", "left"]),     # about 90 degrees
@@ -175,6 +181,24 @@ for _name, (_x, _y, _z, _sec, _kws) in MOVES.items():
 
 STOP_COMMAND = "StopMove"
 motion_active = False  # True while a move burst is being sent (lets "stop" skip the wake phrase)
+
+_SPOKEN_SECONDS = {w: i + 1 for i, w in enumerate(NUMBER_WORDS[:MAX_MOVE_SEC])}
+_SECONDS_PATTERN = re.compile(r"\b(" + "|".join(_SPOKEN_SECONDS) + r")\b")
+
+
+def move_seconds(name: str, text: str) -> float:
+    """How long a move should last: the number of seconds said in the utterance, else its default."""
+    match = _SECONDS_PATTERN.search(normalize_text(text))
+    return float(_SPOKEN_SECONDS[match.group(1)]) if match else MOVES[name][3]
+
+
+def duration_phrases(kw: str) -> list:
+    """Ways to say a move with a length: 'forward three', 'forward three seconds', 'forward for three seconds'."""
+    out = []
+    for n, word in enumerate(NUMBER_WORDS[:MAX_MOVE_SEC], start=1):
+        unit = "second" if n == 1 else "seconds"
+        out += [f"{kw} {word}", f"{kw} {word} {unit}", f"{kw} for {word} {unit}"]
+    return out
 
 # Flattened (phrase, command name) list, longest phrase first.
 _PHRASES = sorted(
@@ -275,8 +299,10 @@ def build_grammar(vosk_model) -> str:
             if bad:
                 print(f"[vosk] skipping keyword '{kw}' ({name}): not in vocabulary: {bad}")
                 continue
-            phrases.append(kw)
-            phrases.append(f"{WAKE_PHRASE} {kw}")
+            variants = [kw] + (duration_phrases(kw) if name in MOVES else [])
+            for v in variants:
+                phrases.append(v)
+                phrases.append(f"{WAKE_PHRASE} {v}")
     phrases.append("[unk]")
     return json.dumps(list(dict.fromkeys(phrases)))
 
@@ -701,10 +727,9 @@ def _send_raw_request(api_id: int, parameter: str):
     )
 
 
-async def run_move(name: str):
-    """Repeat Move for the burst length, then always send StopMove (also when cancelled)."""
+async def run_move(name: str, seconds: float):
+    """Repeat Move for `seconds`, then always send StopMove (also when cancelled)."""
     global motion_active
-    _, _, _, seconds, _ = MOVES[name]
     parameter = COMMANDS[name][1]
     motion_active = True
     print(f"[move] {name} for {seconds:.1f}s ({parameter})")
@@ -743,7 +768,7 @@ def handle_transcript(text: str):
     return command
 
 
-async def send_command(name: str):
+async def send_command(name: str, seconds: float = None):
     if DEBUG:
         return  # debug mode never sends anything
     global motion_task
@@ -751,7 +776,9 @@ async def send_command(name: str):
         if MIC:
             await cancel_motion()  # any new command (including stop) ends the current move
             if name in MOVES:
-                motion_task = asyncio.create_task(run_move(name))
+                motion_task = asyncio.create_task(
+                    run_move(name, seconds if seconds is not None else MOVES[name][3])
+                )
             else:
                 await send_webrtc_command(name)
         elif name in MOVES:
@@ -799,7 +826,8 @@ async def transcription_worker():
             if text:
                 command = await loop.run_in_executor(None, handle_transcript, text)
                 if command:
-                    await send_command(command)
+                    seconds = move_seconds(command, text) if command in MOVES else None
+                    await send_command(command, seconds)
         except Exception as e:
             print(f"[recognize error] {e}", file=sys.stderr)
         print("\nListening again...\n")
@@ -954,7 +982,8 @@ def handle_debug_utterance(pcm_bytes: bytes, n: int, session: str):
     print(f"[debug] Vosk transcript: {text!r} (recognition took {took:.2f}s)")
     if command:
         api_id = COMMANDS[command][0]
-        print(f"[debug] interpreted: {command} (api_id={api_id}) [{why}] -> would publish, but debug mode sends nothing")
+        length = f", {move_seconds(command, text):.0f}s" if command in MOVES else ""
+        print(f"[debug] interpreted: {command} (api_id={api_id}{length}) [{why}] -> would publish, but debug mode sends nothing")
     else:
         print(f"[debug] interpreted: no command [{why}]")
     print()

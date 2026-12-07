@@ -31,6 +31,6 @@ python go2_vad_listen_vosk.py debug mic  # laptop microphone, prints what it wou
 python go2_vad_listen_vosk.py            # Oak's own microphone, commands published on ROS /webrtc_req
 ```
 
-Moves (`mic` mode only): "oak forward" walks about 0.8 m, "oak back" about 0.45 m, "oak turn left" / "oak turn right" turn about 90 degrees, then Oak stops by itself. While it moves, "stop" works without the wake phrase, and any new command cancels the move. Speeds and lengths are in `MOVES` at the top of the script.
+Moves (`mic` mode only): "oak forward" walks about 0.8 m, "oak back" about 0.45 m, "oak turn left" / "oak turn right" turn about 90 degrees, then Oak stops by itself. Add a number of seconds (one to ten, said as a word) to choose how long: "oak forward three", "oak turn left two seconds", "oak back for four seconds". While it moves, "stop" works without the wake phrase, and any new command cancels the move. Speeds and lengths are in `MOVES` at the top of the script.
 
 In `mic` mode the script opens its own WebRTC connection to Oak (`UNITREE_ROBOT_IP`, default `192.168.50.150`). Oak takes one WebRTC connection at a time, so stop the `go2_robot_sdk` driver first. `MIC_DEVICE` picks a microphone by index or name.
