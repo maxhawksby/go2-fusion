@@ -114,4 +114,4 @@ ros2 topic pub --once /webrtc_req go2_interfaces/msg/WebRtcReq \
   "{id: 0, topic: 'rt/api/sport/request', api_id: 1036, parameter: '{}', priority: 0}"
 ```
 
-<!-- sources: src/front_leg_controller/README.md; src/front_leg_controller/front_leg_controller/front_leg_controller.py; src/go2_auto_mapper/README.md "Known limitations"; src/go2_llm_agent/README.md; docs/FUSION.md rows 11, 15; docs/TEST_LOG.md 2026-10-11; origin/feat/desktop-app-prototype (PR #14) -->
+<!-- sources: src/front_leg_controller/README.md; src/front_leg_controller/front_leg_controller/front_leg_controller.py; src/go2_auto_mapper/README.md "Known limitations"; src/go2_llm_agent/README.md; docs/FUSION.md rows 11, 15; docs/TEST_LOG.md 2026-10-11; archive/feat/desktop-app-prototype (PR #14) -->

@@ -2,7 +2,7 @@
 title: Scoreboard
 parent: maps-nav
 code: [src/go2_scoreboard/**]
-verified: 4ef0f27da67b
+verified: a3fcf644db0b
 ---
 
 # Scoreboard
@@ -25,6 +25,14 @@ Part of: [Maps and navigation](maps-nav.md)
 Accuracy stays `null` until the team has a measured-floor-plan scorer. A run
 without an answer key also stores completeness as `null`; the scoreboard never
 invents a percentage.
+
+When an answer key is supplied, its floor mask and alignment are prepared once
+before recording starts. Each new SLAM map reuses those fixed points with its
+current size, origin and resolution. Rebuilding the answer key for every map
+was a measured multi-second callback bottleneck in hallway recordings with
+undercounted distance and apparent jumps. The one-metre discontinuity filter is unchanged. Existing
+recordings retain their original scores; replay writes a separate derived run.
+Runtime distance parity must still be checked after this optimization.
 
 ## Interfaces
 
@@ -50,6 +58,13 @@ Git. It contains `run.json`, `scorecard.csv`, `report.md`, `timeline.csv`,
 `resources.csv`, `final_map.yaml`, `final_map.pgm` and `bag/`. The parent
 `index.csv` has one row per run. Files are replaced atomically, so an interrupted
 run keeps its last complete checkpoint.
+
+The rosbag in `bag/` holds the map, odometry, the laser scan, the raw lidar
+point cloud (`/point_cloud2`), the local costmap, the velocity commands from
+Nav2 (`/cmd_vel`), from the auto mapper's recoveries (`/cmd_vel_mapper`) and the
+one sent to Oak (`/cmd_vel_out`), auto mapper events, goal status, TF and the
+log. The point cloud makes the bag much larger. TODO(Max): write the size of a
+5 minute run here after the next Oak run.
 
 ## Run it
 
@@ -85,6 +100,46 @@ Replay does not launch Oak or Nav2:
 ros2 run go2_scoreboard replay /path/to/bag --out /path/to/replays
 ```
 
+## Lab measurements
+
+`lab_measure` reads one lab recording and prints a short Markdown report. It
+reads a rosbag only. It needs no robot and sends nothing. The three recordings
+are described in [issue #141](https://github.com/maxhawksby/go2-fusion/issues/141).
+
+```shell
+ros2 run go2_scoreboard lab_measure /path/to/lab_stop --kind stop
+ros2 run go2_scoreboard lab_measure /path/to/lab_turn --kind turn
+ros2 run go2_scoreboard lab_measure /path/to/lab_object --kind object
+```
+
+- `stop` finds each burst of `/cmd_vel_joy` commands. For each it reports the
+  speed Oak reached, the time from the last command to rest, and the distance
+  travelled after the last command. Then the median and the worst.
+- `turn` reports the delay from the first command to the first motion in the
+  `/imu` gyro and in the `/odom` pose. If the two delays match, Oak itself moves
+  late. If odometry is later, the odometry reports late. It also reports the
+  turn rate reached against the rate commanded.
+- `object` reports, per 5 second window, the nearest `/scan` return within
+  0.25 m of the centre line ahead. It also counts `/point_cloud2` points in a box
+  0.2 to 1.2 m ahead and 0.25 m either side, in three height bands.
+
+Things to know when reading a report:
+
+- Speed comes from pose changes, because Oak's `/odom` twist is always zero.
+- Times are when the recorder received each message. That is the one clock all
+  topics share.
+- The last command is the last message sent. Oak's command mux keeps passing it
+  on for up to 0.5 s, so that time is inside the stop distance.
+- Oak counts as moving after 0.02 m or 0.05 rad of pose change, or 0.1 rad/s on
+  the gyro. It counts as at rest when the pose holds within 0.01 m for 0.5 s.
+  Time to rest can read a few hundredths of a second early for that reason.
+- A dash means that value could not be measured, for example no `/imu` in the
+  recording or Oak still moving when it ended.
+- The command exits with an error code when it finds nothing to measure.
+
+TODO(Max): the thresholds are untested on a real recording. Check them against
+the tape measurements from issue #141.
+
 ## How it breaks
 
 - Missing optional topics create warnings and nullable fields instead of ending the run.
@@ -92,6 +147,10 @@ ros2 run go2_scoreboard replay /path/to/bag --out /path/to/replays
 - If `ros2 bag record` exits, measurements continue and the report records a warning.
 - Ctrl+C finalizes a partial report. A hard container or power failure leaves the last atomic checkpoint.
 - Reusing one Docker build volume across unrelated branches can leave stale build metadata. Use a separate Compose project or build volume for clean comparison runs.
+
+## Investigations
+
+- [Scoreboard distance investigation](scoreboard-distance-investigation.md): why the live distance once undercounted, and the fix.
 
 ## Who's on it and what's next
 

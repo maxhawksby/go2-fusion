@@ -15,7 +15,7 @@ The other hubs give Oak a body and senses. [Driving](driving.md) moves it, the [
 
 None of the programs here move Oak's legs directly. They work by sending messages on *topics* (named channels that ROS 2 programs use to pass data). For example, a brain program asks to walk by publishing a speed on its own drive topic. A referee called [twist_mux](twist-mux.md) then decides whose drive command wins. People with a keyboard or gamepad always win over the brains, so a human can take over at any moment.
 
-Most of this hub came from Riley Francis's project [ROS2-LLM-Nav](https://github.com/RileyFrancis/ROS2-LLM-Nav), which our team folded into this repo (see [Decisions](decisions.md)). Some of it works today, and some is still being rebuilt.
+Most of this hub came from Riley Francis's project ROS2-LLM-Nav (a private repo), which our team folded into this repo (see [Decisions](decisions.md)). Some of it works today, and some is still being rebuilt.
 
 ## The pages, in reading order
 
@@ -65,4 +65,4 @@ See [People](people.md) for how to reach everyone.
 
 There is one Oak, and it accepts one connection at a time. Test with mock modes and `ros2 topic echo <topic>` first. Only send real moves when you are in the lab, next to Oak, with the keyboard or gamepad ready to take over.
 
-<!-- sources: AGENTS.md (packages, topics, design rules); docs/FUSION.md (decisions 2-5, 11, twist_mux table, "Decided after the fusion"); docs/TEST_LOG.md 2026-10-11; package READMEs for go2_llm_agent, object_navigation, front_leg_controller, host_tools/speech_to_text; src/speech_processor/speech_processor/tts_node.py; origin/adib/feat/llm-agent README (/odom heading); origin/jeth/feat/tts, origin/noah/tts-piper-review; origin/feat/desktop-app-prototype; team updates week of 2026-10-18 -->
+<!-- sources: AGENTS.md (packages, topics, design rules); docs/FUSION.md (decisions 2-5, 11, twist_mux table, "Decided after the fusion"); docs/TEST_LOG.md 2026-10-11; package READMEs for go2_llm_agent, object_navigation, front_leg_controller, host_tools/speech_to_text; src/speech_processor/speech_processor/tts_node.py; origin/adib/feat/llm-agent README (/odom heading); origin/jeth/feat/tts, archive/noah/tts-piper-review; archive/feat/desktop-app-prototype; team updates week of 2026-10-18 -->
