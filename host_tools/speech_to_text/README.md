@@ -19,3 +19,16 @@ The first run downloads the Whisper `base` model (about 150 MB).
 2. On the host: `python vad_listen.py`, then speak a command. Ctrl+C stops it.
 
 Full explanation: [Voice wiki page](../../docs/wiki/voice.md)
+
+## Keyword voice commands without the LLM (Vosk)
+
+`go2_vad_listen_vosk.py` needs the wake phrase "oak" ("hey oak sit", "oak stand up", "oak stop") and matches a fixed list of commands (`COMMANDS` in the script). Recognition runs offline with the bundled `vosk-model-small-en-us-0.15`.
+
+```shell
+pip install numpy scipy sounddevice webrtcvad vosk unitree_webrtc_connect
+python go2_vad_listen_vosk.py mic        # laptop microphone, commands sent straight to Oak over WebRTC (no ROS)
+python go2_vad_listen_vosk.py debug mic  # laptop microphone, prints what it would send, no robot connection
+python go2_vad_listen_vosk.py            # Oak's own microphone, commands published on ROS /webrtc_req
+```
+
+In `mic` mode the script opens its own WebRTC connection to Oak (`UNITREE_ROBOT_IP`, default `192.168.50.150`). Oak takes one WebRTC connection at a time, so stop the `go2_robot_sdk` driver first. `MIC_DEVICE` picks a microphone by index or name.

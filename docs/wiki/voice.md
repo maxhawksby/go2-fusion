@@ -2,7 +2,7 @@
 title: Voice
 parent: brains
 code: [host_tools/speech_to_text/**, src/speech_processor/**]
-verified: e813d764e41d
+verified: 2c0bc76d35a8
 ---
 
 # Voice
@@ -16,6 +16,11 @@ Part of: [Brains](brains.md)
 Voice has two halves.
 
 **Speech in (your voice to text).** `vad_listen.py` runs on your own computer, outside Docker, because the container cannot reach your microphone reliably. It notices when you start and stop talking (*VAD*, voice activity detection), turns your speech into text with **Whisper** (a free speech-to-text model), and sends the text to the [LLM agent](llm-agent.md)'s small web server at `http://localhost:8000/command`. It is plain Python, not a ROS package, written by Riley Francis in ROS2-LLM-Nav (a private repo). It uses the Whisper `base` model by default; set `WHISPER_MODEL = "tiny"` for lower latency. The model size, silence timeout and bridge address are constants at the top of `vad_listen.py`. The agent's server (`speech_bridge`) runs inside the container on port 8000; the Linux compose file uses host networking, so `localhost:8000` reaches it on Linux and WSL.
+
+**Keyword voice commands, no LLM (branch `jeth/feat/robot-audio-capture`).** Two more scripts in the same folder skip the LLM: they wait for the wake word "oak" and match a short fixed list of commands (sit, stand up, lie down, stop, hello, dance and a few more), then send the matching robot command straight away. `go2_vad_listen.py` listens through Oak's own microphone and uses Whisper; `go2_vad_listen_vosk.py` uses **Vosk**, a small offline speech model bundled in the folder that only listens for the command words. Both filter out Oak's fan noise. The Vosk script has three ways to run:
+- `mic`: your laptop microphone, and commands go straight to Oak over its own WebRTC connection, so no ROS is needed on your computer.
+- No word: Oak's microphone, and commands are published on `/webrtc_req` for the driver, so it needs ROS.
+- `debug` (optionally with `mic`): prints and records what it heard and never sends anything.
 
 **Speech out (text to Oak's speaker).** The `tts_node` program in `speech_processor` listens on the `/tts` topic. When text arrives, it turns it into audio (*TTS*, text to speech), cuts the audio into small pieces, and sends them to Oak's speaker as commands on `/webrtc_req`. On `master` the voice comes from **ElevenLabs**, a paid online service, so it needs an `ELEVENLABS_API_KEY`.
 
@@ -40,6 +45,7 @@ Example: publishing `ros2 topic pub --once /tts std_msgs/String "data: 'Hello, I
 - **Piper audio is choppy and drops the start of short clips** (Jeth's latest findings).
 - **TTS was not tested in the 2026-10-11 lab session** because it needed an ElevenLabs key ([Test log](test-log.md)).
 - **No key, no voice on `master`:** the launch files pass `ELEVENLABS_API_KEY` from the environment; if it is empty, nothing is spoken.
+- **Oak takes one WebRTC connection at a time.** The Vosk script's `mic` mode, and both scripts that listen through Oak's microphone, open their own connection, so the `go2_robot_sdk` driver cannot be connected over WebRTC at the same time.
 - **Microphone in WSL is flaky.** Run `vad_listen.py` from Windows Python if you can.
 - **Docker Desktop on Windows** needs port 8000 published in `docker-compose.windows.yml` for the microphone tool to reach the agent; today that file publishes only the Foxglove port.
 - Riley tuned the audio pieces to 4 KB every 0.2 s and fixed the audio topic name ([Decisions](decisions.md), row 5). That still needs a robot test.

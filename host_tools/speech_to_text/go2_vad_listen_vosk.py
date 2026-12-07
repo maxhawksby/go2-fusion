@@ -13,28 +13,38 @@ from scipy.ndimage import median_filter
 from scipy.signal import butter, find_peaks, iirnotch, sosfilt, tf2sos, welch
 from vosk import KaldiRecognizer, Model, SetLogLevel
 
-# DEBUG MODE: pass any command-line argument (e.g. `python go2_voice_control_vosk.py debug`).
-# It still listens to the robot's microphone, but never starts ROS or publishes any command.
-# The audio is recorded to WAV files (raw, and after the filters), each detected utterance is
-# saved as its own WAV, and the Vosk transcript plus how it would be interpreted is printed.
-# Add the word "mic" (e.g. `python go2_voice_control_vosk.py debug mic`) to use this computer's
-# microphone instead of the robot (no robot connection at all).
-DEBUG = len(sys.argv) > 1
-DEBUG_MIC = DEBUG and any(a.lower() == "mic" for a in sys.argv[1:])
+# MODES (command-line words, any order):
+#   python go2_vad_listen_vosk.py            robot's microphone; commands go to ROS on /webrtc_req
+#   python go2_vad_listen_vosk.py mic        this computer's microphone; commands go straight to the
+#                                            robot over its own WebRTC connection (no ROS needed).
+#                                            The robot takes one WebRTC connection at a time, so stop
+#                                            the go2_robot_sdk driver first if it uses WebRTC.
+#   python go2_vad_listen_vosk.py debug      robot's microphone, but never starts ROS or sends any command.
+#                                            The audio is recorded to WAV files (raw, and after the filters),
+#                                            each detected utterance is saved as its own WAV, and the Vosk
+#                                            transcript plus how it would be interpreted is printed.
+#   python go2_vad_listen_vosk.py debug mic  same as debug, with this computer's microphone and no robot
+#                                            connection at all.
+_ARGS = [a.lower() for a in sys.argv[1:]]
+DEBUG = "debug" in _ARGS
+MIC = "mic" in _ARGS             # use this computer's microphone instead of the robot's
+DEBUG_MIC = DEBUG and MIC        # no robot connection at all
 
 if DEBUG:
     import wave
-if DEBUG_MIC:
+if MIC:
     import queue
 
     import sounddevice as sd  # pip install sounddevice
 else:
     import av
+if not DEBUG_MIC:
+    from unitree_webrtc_connect.constants import RTC_TOPIC
     from unitree_webrtc_connect.webrtc_driver import (
         UnitreeWebRTCConnection,
         WebRTCConnectionMethod,
     )
-if not DEBUG:
+if not DEBUG and not MIC:
     import rclpy
     from go2_interfaces.msg import WebRtcReq
 
@@ -116,6 +126,7 @@ WAKE_WINDOW_SEC = 6.0          # after a bare wake phrase, a command is accepted
 ROS_NODE_NAME = "go2_voice_commander"
 ROS_TOPIC = "/webrtc_req"
 SPORT_TOPIC = "rt/api/sport/request"
+WEBRTC_SEND_TIMEOUT_SEC = 3.0  # mic mode: how long to wait for the robot to answer a command
 
 
 # GO2 COMMANDS
@@ -142,7 +153,6 @@ COMMANDS = {
     "Dance2":        (1023, "{}", ["dance two"]),
     "Pose":          (1028, '{"data": true}', ["pose", "strike a pose"]),
     "Scrape":        (1029, "{}", ["scrape", "scratch"]),
-    "FrontFlip":     (1030, "{}", ["flip", "front flip"]),
     "WiggleHips":    (1033, "{}", ["wiggle", "wiggle hips", "shake it"]),
     "FingerHeart":   (1036, "{}", ["heart", "finger heart", "show love"]),
 }
@@ -278,11 +288,12 @@ max_frames = int((MAX_UTTERANCE_SEC * 1000) // FRAME_MS)
 # Converts whatever the robot sends (48 kHz stereo, packed or planar) into
 # 16 kHz mono signed 16-bit PCM. The resampler keeps its own state, so
 # chunk boundaries between frames are handled correctly.
-resampler = None if DEBUG_MIC else av.AudioResampler(format="s16", layout="mono", rate=RATE)
+resampler = None if MIC else av.AudioResampler(format="s16", layout="mono", rate=RATE)
 
 utterance_queue: "asyncio.Queue[bytes]" = None  # created in main()
 ros_node = None
 ros_pub = None
+robot_conn = None     # UnitreeWebRTCConnection, used to send commands in mic mode
 debug_session = None  # DebugSession, only in debug mode
 segmenter = None      # UtteranceSegmenter, created below
 
@@ -637,18 +648,42 @@ def publish_command(name: str):
     print(f"[ros2] published {name} (api_id={api_id}) to {ROS_TOPIC}")
 
 
+async def send_webrtc_command(name: str):
+    """Mic mode: send the named command straight to the robot over the WebRTC data channel."""
+    api_id, parameter, _ = COMMANDS[name]
+    try:
+        await asyncio.wait_for(
+            robot_conn.datachannel.pub_sub.publish_request_new(
+                RTC_TOPIC["SPORT_MOD"], {"api_id": api_id, "parameter": parameter}
+            ),
+            timeout=WEBRTC_SEND_TIMEOUT_SEC,
+        )
+        print(f"[webrtc] sent {name} (api_id={api_id}) to the robot")
+    except asyncio.TimeoutError:
+        print(f"[webrtc] sent {name} (api_id={api_id}), but the robot did not answer within "
+              f"{WEBRTC_SEND_TIMEOUT_SEC:.0f}s")
+
+
 def handle_transcript(text: str):
+    """Print how the transcript is interpreted; return the command name, or None."""
     command, why = process_text(text)
     if command is None:
         print(f"[wake] {why}")
-        return
+        return None
     print(f"[command] {command} [{why}]")
+    return command
+
+
+async def send_command(name: str):
     if DEBUG:
-        return  # debug mode never publishes
+        return  # debug mode never sends anything
     try:
-        publish_command(command)
+        if MIC:
+            await send_webrtc_command(name)
+        else:
+            publish_command(name)
     except Exception as e:
-        print(f"[publish error] {e}", file=sys.stderr)
+        print(f"[send error] {e}", file=sys.stderr)
 
 
 # Called by the Unitree WebRTC driver for every incoming audio frame.
@@ -685,7 +720,9 @@ async def transcription_worker():
             text = await loop.run_in_executor(None, recognize_pcm, pcm_bytes)
             print(f"Heard: {text!r} (recognition took {time.perf_counter() - t0:.2f}s)")
             if text:
-                await loop.run_in_executor(None, handle_transcript, text)
+                command = await loop.run_in_executor(None, handle_transcript, text)
+                if command:
+                    await send_command(command)
         except Exception as e:
             print(f"[recognize error] {e}", file=sys.stderr)
         print("\nListening again...\n")
@@ -706,12 +743,7 @@ async def main():
         ros_pub = ros_node.create_publisher(WebRtcReq, ROS_TOPIC, 10)
 
     try:
-        # Choose a connection method (uncomment the correct one)
-        conn = UnitreeWebRTCConnection(WebRTCConnectionMethod.LocalSTA, ip=ROBOT_IP)
-        # conn = UnitreeWebRTCConnection(WebRTCConnectionMethod.LocalSTA, serialNumber="B42D2000XXXXXXXX")
-        # conn = UnitreeWebRTCConnection(WebRTCConnectionMethod.Remote, serialNumber="B42D2000XXXXXXXX", username="email@gmail.com", password="pass")
-        # conn = UnitreeWebRTCConnection(WebRTCConnectionMethod.LocalAP)
-
+        conn = make_connection()
         await conn.connect()
 
         asyncio.create_task(transcription_worker())
@@ -728,6 +760,55 @@ async def main():
 
     except ValueError as e:
         logging.error(f"Error in WebRTC connection: {e}")
+
+
+def make_connection():
+    # Choose a connection method (uncomment the correct one)
+    return UnitreeWebRTCConnection(WebRTCConnectionMethod.LocalSTA, ip=ROBOT_IP)
+    # return UnitreeWebRTCConnection(WebRTCConnectionMethod.LocalSTA, serialNumber="B42D2000XXXXXXXX")
+    # return UnitreeWebRTCConnection(WebRTCConnectionMethod.Remote, serialNumber="B42D2000XXXXXXXX", username="email@gmail.com", password="pass")
+    # return UnitreeWebRTCConnection(WebRTCConnectionMethod.LocalAP)
+
+
+async def mic_main():
+    """This computer's microphone -> same filters, VAD and Vosk -> commands over the robot's WebRTC connection."""
+    global utterance_queue, robot_conn
+    utterance_queue = asyncio.Queue()
+    loop = asyncio.get_running_loop()
+    audio_q: "asyncio.Queue[bytes]" = asyncio.Queue()
+
+    def on_audio(indata, frames, time_info, status):
+        # sounddevice calls this from its own thread
+        if status:
+            print(f"[mic] {status}", file=sys.stderr)
+        loop.call_soon_threadsafe(audio_q.put_nowait, bytes(indata))
+
+    print(f"Connecting to the robot at {ROBOT_IP} over WebRTC (the ROS driver must not hold the connection)...")
+    try:
+        robot_conn = make_connection()
+        await robot_conn.connect()
+    except Exception as e:
+        print(f"[webrtc] could not connect to the robot: {e}", file=sys.stderr)
+        return
+
+    asyncio.create_task(transcription_worker())
+
+    with sd.RawInputStream(
+        samplerate=RATE,
+        channels=1,
+        dtype="int16",
+        blocksize=FRAME_SAMPLES,
+        device=MIC_DEVICE,
+        callback=on_audio,
+    ):
+        print(f"Listening via this computer's microphone... say '{WAKE_PHRASE}' followed by a command "
+              f"(e.g. '{WAKE_PHRASE} sit').")
+        print("Press Ctrl+C to stop.\n")
+        while True:
+            chunk = await audio_q.get()
+            for utt in segmenter.feed(apply_filters(chunk)):
+                print("End of speech. Transcribing...")
+                utterance_queue.put_nowait(utt)
 
 
 class DebugSession:
@@ -842,7 +923,7 @@ def debug_main():
 
 
 def shutdown_ros():
-    if DEBUG:
+    if DEBUG or MIC:
         return  # ROS was never started
     try:
         if ros_node is not None:
@@ -857,6 +938,8 @@ if __name__ == "__main__":
     try:
         if DEBUG_MIC:
             debug_main()
+        elif MIC:
+            asyncio.run(mic_main())
         else:
             asyncio.run(main())
     except KeyboardInterrupt:
