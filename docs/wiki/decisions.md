@@ -15,8 +15,8 @@ It is the team's full decision log: how the repo was born (the fusion), every fu
 
 This repo combines two codebases for our Unitree Go2 robot dog, Oak:
 
-- **Our team fork** of the Go2 ROS 2 SDK ([LuisMend12/go2_ros2_sdk](https://github.com/LuisMend12/go2_ros2_sdk), branch `master` at `cd7be62`). It keeps the full upstream history, our Docker dev workflow, WSL fixes, AES-key support for new firmware, and our own packages.
-- **Riley Francis's final repo, [ROS2-LLM-Nav](https://github.com/RileyFrancis/ROS2-LLM-Nav)**, copied from commit `a85fe39` (2026-09-28, Riley's last commit). Riley built the YOLO object detector, the object-following node, the LLM command agent and the speech-to-text tool. Thank you, Riley.
+- **Our team fork** of the Go2 ROS 2 SDK (LuisMend12/go2_ros2_sdk, a private repo, branch `master` at `cd7be62`). It keeps the full upstream history, our Docker dev workflow, WSL fixes, AES-key support for new firmware, and our own packages.
+- **Riley Francis's final repo, ROS2-LLM-Nav (a private repo)**, copied from commit `a85fe39` (2026-09-28, Riley's last commit). Riley built the YOLO object detector, the object-following node, the LLM command agent and the speech-to-text tool. Thank you, Riley.
 
 How it was done: our fork is the base, because Riley's repo carried older copies of the same driver packages, missing newer upstream fixes. Riley's own packages were copied in unchanged, then changed only as the table below says.
 The repo starts with a **fresh git history** (one first commit), so old commits containing lab access details never leave the team fork. For the full history before the fusion, see the team fork and Riley's repo.
