@@ -39,7 +39,7 @@ if MIC:
 else:
     import av
 if not DEBUG_MIC:
-    from unitree_webrtc_connect.constants import RTC_TOPIC
+    from unitree_webrtc_connect.constants import DATA_CHANNEL_TYPE, RTC_TOPIC
     from unitree_webrtc_connect.webrtc_driver import (
         UnitreeWebRTCConnection,
         WebRTCConnectionMethod,
@@ -128,6 +128,19 @@ ROS_TOPIC = "/webrtc_req"
 SPORT_TOPIC = "rt/api/sport/request"
 WEBRTC_SEND_TIMEOUT_SEC = 3.0  # mic mode: how long to wait for the robot to answer a command
 
+# MOVES (mic mode only): each spoken move is a short burst, then the robot stops by itself.
+# Speeds are m/s (x forward, y left) and rad/s (z, counterclockwise = left). While a move runs,
+# "stop" / "halt" / "freeze" works without the wake phrase, and any new command cancels it.
+MOVE_API_ID = 1008
+MOVE_SEND_HZ = 10              # Move must be repeated or the robot stops on its own
+MOVES = {
+    # name:      (x,    y,   z,    seconds, [spoken keywords / phrases])
+    "Forward":   (0.4,  0.0, 0.0,  2.0, ["forward", "go forward", "move forward", "walk forward"]),
+    "Backward":  (-0.3, 0.0, 0.0,  1.5, ["back", "backward", "go back", "move back", "back up"]),
+    "TurnLeft":  (0.0,  0.0, 0.8,  2.0, ["turn left", "left"]),     # about 90 degrees
+    "TurnRight": (0.0,  0.0, -0.8, 2.0, ["turn right", "right"]),   # about 90 degrees
+}
+
 
 # GO2 COMMANDS
 # command name -> (api_id, parameter JSON string, [spoken keywords / phrases])
@@ -156,6 +169,12 @@ COMMANDS = {
     "WiggleHips":    (1033, "{}", ["wiggle", "wiggle hips", "shake it"]),
     "FingerHeart":   (1036, "{}", ["heart", "finger heart", "show love"]),
 }
+
+for _name, (_x, _y, _z, _sec, _kws) in MOVES.items():
+    COMMANDS[_name] = (MOVE_API_ID, json.dumps({"x": _x, "y": _y, "z": _z}), _kws)
+
+STOP_COMMAND = "StopMove"
+motion_active = False  # True while a move burst is being sent (lets "stop" skip the wake phrase)
 
 # Flattened (phrase, command name) list, longest phrase first.
 _PHRASES = sorted(
@@ -214,6 +233,11 @@ def process_text(text: str, now: float = None):
             return name, f"wake phrase + '{kw}'"
         _armed_until = now + WAKE_WINDOW_SEC
         return None, f"wake phrase heard but '{rest}' is not a command"
+
+    if motion_active:
+        name, kw = match_keyword(" ".join(tokens))
+        if name == STOP_COMMAND:
+            return name, f"'{kw}' while moving (no wake phrase needed)"
 
     if now < _armed_until:
         name, kw = match_keyword(" ".join(tokens))
@@ -664,6 +688,51 @@ async def send_webrtc_command(name: str):
               f"{WEBRTC_SEND_TIMEOUT_SEC:.0f}s")
 
 
+motion_task: "asyncio.Task" = None
+
+
+def _send_raw_request(api_id: int, parameter: str):
+    """Fire-and-forget sport request (no wait for the robot's answer), for the repeated Move."""
+    robot_conn.datachannel.pub_sub.publish_without_callback(
+        RTC_TOPIC["SPORT_MOD"],
+        {"header": {"identity": {"id": int(time.time() * 1000) % 2147483648, "api_id": api_id}},
+         "parameter": parameter},
+        DATA_CHANNEL_TYPE["REQUEST"],
+    )
+
+
+async def run_move(name: str):
+    """Repeat Move for the burst length, then always send StopMove (also when cancelled)."""
+    global motion_active
+    _, _, _, seconds, _ = MOVES[name]
+    parameter = COMMANDS[name][1]
+    motion_active = True
+    print(f"[move] {name} for {seconds:.1f}s ({parameter})")
+    try:
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            _send_raw_request(MOVE_API_ID, parameter)
+            await asyncio.sleep(1.0 / MOVE_SEND_HZ)
+    finally:
+        motion_active = False
+        try:
+            _send_raw_request(COMMANDS[STOP_COMMAND][0], "{}")
+            print(f"[move] {name} done, sent {STOP_COMMAND}")
+        except Exception as e:
+            print(f"[move] could not send {STOP_COMMAND}: {e}", file=sys.stderr)
+
+
+async def cancel_motion():
+    global motion_task
+    if motion_task is not None and not motion_task.done():
+        motion_task.cancel()
+        try:
+            await motion_task
+        except asyncio.CancelledError:
+            pass
+    motion_task = None
+
+
 def handle_transcript(text: str):
     """Print how the transcript is interpreted; return the command name, or None."""
     command, why = process_text(text)
@@ -677,9 +746,17 @@ def handle_transcript(text: str):
 async def send_command(name: str):
     if DEBUG:
         return  # debug mode never sends anything
+    global motion_task
     try:
         if MIC:
-            await send_webrtc_command(name)
+            await cancel_motion()  # any new command (including stop) ends the current move
+            if name in MOVES:
+                motion_task = asyncio.create_task(run_move(name))
+            else:
+                await send_webrtc_command(name)
+        elif name in MOVES:
+            # A single /webrtc_req Move would bypass twist_mux; drive through it instead if needed.
+            print(f"[command] {name} is a move: moves only work in mic mode, nothing sent")
         else:
             publish_command(name)
     except Exception as e:

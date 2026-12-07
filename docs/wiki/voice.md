@@ -2,7 +2,7 @@
 title: Voice
 parent: brains
 code: [host_tools/speech_to_text/**, src/speech_processor/**]
-verified: 2c0bc76d35a8
+verified: 55198fdfd76a
 ---
 
 # Voice
@@ -18,7 +18,7 @@ Voice has two halves.
 **Speech in (your voice to text).** `vad_listen.py` runs on your own computer, outside Docker, because the container cannot reach your microphone reliably. It notices when you start and stop talking (*VAD*, voice activity detection), turns your speech into text with **Whisper** (a free speech-to-text model), and sends the text to the [LLM agent](llm-agent.md)'s small web server at `http://localhost:8000/command`. It is plain Python, not a ROS package, written by Riley Francis in ROS2-LLM-Nav (a private repo). It uses the Whisper `base` model by default; set `WHISPER_MODEL = "tiny"` for lower latency. The model size, silence timeout and bridge address are constants at the top of `vad_listen.py`. The agent's server (`speech_bridge`) runs inside the container on port 8000; the Linux compose file uses host networking, so `localhost:8000` reaches it on Linux and WSL.
 
 **Keyword voice commands, no LLM (branch `jeth/feat/robot-audio-capture`).** Two more scripts in the same folder skip the LLM: they wait for the wake word "oak" and match a short fixed list of commands (sit, stand up, lie down, stop, hello, dance and a few more), then send the matching robot command straight away. `go2_vad_listen.py` listens through Oak's own microphone and uses Whisper; `go2_vad_listen_vosk.py` uses **Vosk**, a small offline speech model bundled in the folder that only listens for the command words. Both filter out Oak's fan noise. The Vosk script has three ways to run:
-- `mic`: your laptop microphone, and commands go straight to Oak over its own WebRTC connection, so no ROS is needed on your computer.
+- `mic`: your laptop microphone, and commands go straight to Oak over its own WebRTC connection, so no ROS is needed on your computer. Only this mode can also move Oak: "oak forward", "oak back", "oak turn left" or "oak turn right" walk or turn a short fixed amount (about 0.8 m forward or a quarter turn) and then stop. While Oak moves, "stop" works without the wake word. These moves go straight to the robot, not through [twist_mux](twist-mux.md), so they can fight Nav2 or the keyboard if those run at the same time.
 - No word: Oak's microphone, and commands are published on `/webrtc_req` for the driver, so it needs ROS.
 - `debug` (optionally with `mic`): prints and records what it heard and never sends anything.
 
