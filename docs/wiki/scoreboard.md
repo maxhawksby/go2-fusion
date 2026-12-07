@@ -2,7 +2,7 @@
 title: Scoreboard
 parent: maps-nav
 code: [src/go2_scoreboard/**]
-verified: a3fcf644db0b
+verified: a7b3ca452ce3
 ---
 
 # Scoreboard
@@ -105,6 +105,12 @@ Replay does not launch Oak or Nav2:
 ```shell
 ros2 run go2_scoreboard replay /path/to/bag --out /path/to/replays
 ```
+
+Replay stops reading the bag at the same point live scoring stops: the
+auto mapper's "exploration completed" or "exploration stopped" event. If the
+bag has neither event, replay stops at the scoreboard's `FINALIZING` status
+message instead. A stop that latches or lets go after the run ended therefore
+does not change the replayed end reason, the same as the live one.
 
 ## Lab measurements
 
