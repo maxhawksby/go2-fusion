@@ -2,7 +2,7 @@
 title: Auto mapper
 parent: maps-nav
 code: [src/go2_auto_mapper/**]
-verified: fe57b5fed706
+verified: d8e045be8e0e
 ---
 
 # Auto mapper
@@ -181,6 +181,6 @@ Tests, no robot needed:
 docker compose run --rm unitree_ros bash -c 'python3 -m pytest /ros2_ws/src/go2_auto_mapper/test'
 ```
 
-The robot build check on GitHub also runs these tests on every pull request (style checks are skipped there for now).
+The robot build check on GitHub also runs these tests on every pull request, including the flake8 style check. A flake8 error, such as an extra blank line, fails the check. Docstring style (pep257) is not checked, as [decision 0005](https://github.com/maxhawksby/go2-fusion/blob/master/docs/adr/0005-pep257-does-not-gate.md) explains.
 
 <!-- sources: src/go2_auto_mapper/README.md, go2_auto_mapper/explorer.py (subscriptions, action clients, /cmd_vel_mapper), obstacle_sensing.py, frontier_scoring.py, src/go2_robot_sdk/config/twist_mux.yaml, src/go2_rviz_plugins/src/auto_mapper_panel.cpp, docs/USEFUL_COMMANDS.md, AGENTS.md, docs/FUSION.md, git log Oct 14-19 (commits 7ebad74, 6bf385f, 1973d50, 7b3a8e7, 9b9e25b, 264939b, a51627d), contract team updates (Luis) -->

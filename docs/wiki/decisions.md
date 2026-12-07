@@ -80,6 +80,7 @@ Decisions made after the fusion are short records in [`docs/adr/`](https://githu
 - 2026-10-22: the wiki is a graph checked against the code.
 - 2026-10-22: one home for team knowledge.
 - 2026-10-22: review only for merges into `master`.
+- 2026-12-07: the build check runs flake8 again, and pep257 does not gate (#123).
 
 ## Follow-ups for the team
 

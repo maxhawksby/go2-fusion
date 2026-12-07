@@ -2,7 +2,7 @@
 title: Posture
 parent: brains
 code: [src/front_leg_controller/**]
-verified: f5240d0922dc
+verified: 64716d75c600
 ---
 
 # Posture
