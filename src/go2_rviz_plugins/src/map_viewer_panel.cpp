@@ -52,8 +52,7 @@ void MapCanvas::setMap(const nav_msgs::msg::OccupancyGrid::ConstSharedPtr & msg)
   }
 
   // Grid row 0 is the bottom-most row in the map frame; QImage row 0 is the
-  // top, so rows are flipped on the way in (same convention as the SFML
-  // viewer's texture build in go2_map_viewer_cpp).
+  // top, so rows are flipped on the way in.
   QImage image(width, height, QImage::Format_RGB32);
   for (int y = 0; y < height; ++y) {
     const int flipped_y = height - 1 - y;

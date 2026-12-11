@@ -60,7 +60,7 @@ You are set up. From here, the [Docker](docker.md) page explains the daily edit 
 1. [Docker](docker.md) - how the image and container work, the edit loop, and handy shortcuts. Read this after the steps above.
 2. [WSL and Windows](wsl.md) - the two ways to run on Windows, and how to get RViz windows to appear.
 3. [Mac setup](mac-setup.md) - running the container on a Mac, with RViz through XQuartz.
-4. [Command cheat sheet](commands.md) - copy-paste commands for RViz, the map viewers, keyboard driving, auto mapping and rebuilds.
+4. [Command cheat sheet](commands.md) - copy-paste commands for RViz, keyboard driving, auto mapping and rebuilds.
 5. [Lab checklist](lab-checklist.md) - what to do before and at the lab to connect to the real Oak.
    - [Next lab visit](lab-visit.md) - the run sheet for the next visit: what to record and measure, in order.
 6. [Test log](test-log.md) - what we tested on Oak, what passed, and what is still open.

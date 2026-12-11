@@ -33,7 +33,7 @@ Think of the wiki as a map of Oak (the live wiki draws it on the right). This pa
 - [Driving](docs/wiki/driving.md): keyboard, gamepad, RViz panels, and twist_mux, the referee.
 - [Driver](docs/wiki/driver.md): the one program that talks to the real robot, over Wi-Fi or Ethernet.
 - [Senses](docs/wiki/senses.md): lidar, camera, computer vision, and TF (tracking where each body part is).
-- [Maps & Nav](docs/wiki/maps-nav.md): SLAM (building a map while locating yourself on it), Nav2 (path planning), the auto mapper, map viewers.
+- [Maps & Nav](docs/wiki/maps-nav.md): SLAM (building a map while locating yourself on it), Nav2 (path planning), the auto mapper.
 - [Brains](docs/wiki/brains.md): the AI agent that turns sentences into actions, walking to objects, voice, and built-in moves like sit.
 - [Lab setup](docs/wiki/lab-setup.md): Docker, WSL, the lab checklist, and the robot test log.
 - [Team](docs/wiki/team.md): who's who, the roadmap, and the decisions behind the code.
@@ -88,7 +88,7 @@ Max Hawksby, Luis (LuisMend12), Noah Steinberg, Adib Rouf, and Jeth. Meet everyo
 
 ## Credits and license
 
-Built on [go2_ros2_sdk](https://github.com/abizovnuralem/go2_ros2_sdk) by @abizovnuralem, using [@tfoldi](https://github.com/tfoldi)'s [go2-webrtc](https://github.com/tfoldi/go2-webrtc), with thanks to its contributors and the TheRoboVerse community. Includes Riley Francis's ROS2-LLM-Nav (a private repo) and [J. Francis's COCO detector](https://github.com/jfrancis71/ros2_coco_detector).
+Built on [go2_ros2_sdk](https://github.com/abizovnuralem/go2_ros2_sdk) by @abizovnuralem, using [@tfoldi](https://github.com/tfoldi)'s [go2-webrtc](https://github.com/tfoldi/go2-webrtc), with thanks to its contributors and the TheRoboVerse community. Includes Riley Francis's ROS2-LLM-Nav (a private repo).
 
 BSD 2-clause License. See [LICENSE](LICENSE).
 

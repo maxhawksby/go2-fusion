@@ -53,8 +53,7 @@ Both the gamepad and the keyboard tools had this bug, and both were fixed to pub
 ## Which launch files start it
 
 - `robot.launch.py` (the default in Docker) starts twist_mux if `joystick` **or** `teleop` is on. Both are on by default.
-- `navigation.launch.py` and `mapping.launch.py` start it only if `joystick` is on. So `joystick:=false` there cuts off every lane, not just the gamepad. The same bug was fixed in `robot.launch.py` but not in these two ([navigation.launch.py](https://github.com/maxhawksby/go2-fusion/blob/426e5314386451e7720971e3eb55b425584e859e/src/go2_robot_sdk/launch/navigation.launch.py#L201-L208), [mapping.launch.py](https://github.com/maxhawksby/go2-fusion/blob/426e5314386451e7720971e3eb55b425584e859e/src/go2_robot_sdk/launch/mapping.launch.py#L177-L185)). Nothing in `docker/` or `scripts/` starts either file; the [Nav2](nav2.md) page tells people to start `navigation.launch.py` by hand. TODO(owner): fix the `joystick` condition in these two files, or retire them?
-- `webrtc_web.launch.py` skips twist_mux completely and connects the driver straight to `/cmd_vel`, so the keyboard, agent and object-navigation lanes do nothing there.
+- `navigation.launch.py` starts it only if `joystick` is on. So `joystick:=false` there cuts off every lane, not just the gamepad. The same bug was fixed in `robot.launch.py` but not here ([navigation.launch.py](https://github.com/maxhawksby/go2-fusion/blob/426e5314386451e7720971e3eb55b425584e859e/src/go2_robot_sdk/launch/navigation.launch.py#L201-L208)). Nothing in `docker/` or `scripts/` starts the file; the [Nav2](nav2.md) page tells people to start it by hand. TODO(owner): fix the `joystick` condition in this file, or retire it? (`mapping.launch.py` and `webrtc_web.launch.py`, which had the same gaps, were deleted on 2026-12-11.)
 
 ## How it breaks
 
@@ -77,4 +76,4 @@ ros2 topic echo /cmd_vel_out
 
 Then drive with `teleop` in a second shell and watch your commands come through.
 
-<!-- sources: src/go2_robot_sdk/config/twist_mux.yaml; src/go2_robot_sdk/launch/robot.launch.py create_teleop_nodes; navigation.launch.py and mapping.launch.py twist_mux condition; webrtc_web.launch.py remap cmd_vel_out->cmd_vel; docs/FUSION.md rows 2, 13, 15(b), 16, "twist_mux priorities", follow-up 6; docs/TEST_LOG.md twist_mux priority pass; AGENTS.md Design rules -->
+<!-- sources: src/go2_robot_sdk/config/twist_mux.yaml; src/go2_robot_sdk/launch/robot.launch.py create_teleop_nodes; navigation.launch.py twist_mux condition; docs/FUSION.md rows 2, 13, 15(b), 16, "twist_mux priorities", follow-up 6; docs/TEST_LOG.md twist_mux priority pass; AGENTS.md Design rules -->

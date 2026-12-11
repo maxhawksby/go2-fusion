@@ -71,7 +71,6 @@ No team plans are on file. The one old plan, rebuilding the LLM agent on Claude 
 These come from [Decisions](decisions.md) follow-ups, not from a team plan yet:
 
 - A faster lidar decoder (about 2 Hz to about 62 Hz claimed), if a slow lidar hurts mapping.
-- Retire the older `coco_detector` once YOLO publishes the standard detection message.
 - Semantic maps (maps that know what things are) would need a GPU; Riley's experiments were left out for now.
 
 <!-- sources: project brief, grades, deliverables, demo month: Dr. Ji's Senior Design brief via Max 2026-10-25; scorecard, phases, lanes: Max's decisions 2026-10-25 (issues #24-#29); vision, $3,000 figure and milestone: Max via coordinator 2026-10-22 (README.md "Why we're building it"); team updates week of 2026-10-18; gh pr list (#11, #14) and gh issue list (no open issues, 2026-10-22); docs/TEST_LOG.md "Open issues" 1-4; docs/plans/pending/2026-10-08-claude-llm-agent.md; origin/adib/feat/llm-agent plan-file note; docs/FUSION.md "Follow-ups" 2-3 and "Left out" -->

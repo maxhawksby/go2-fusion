@@ -24,7 +24,7 @@ Programs on the laptop then turn this raw data into something useful: a flat "sl
 1. [Lidar](lidar.md) - laser points become a 3D point cloud (`/point_cloud2`), a flat ring of distances (`/scan`) for maps, and an optional saved 3D map.
 2. [Camera](camera.md) - the front camera's pictures (`/camera/image_raw`) and its lens calibration.
 3. [TF and robot model](tf.md) - the robot model and the tree of frames (`map`, `odom`, `base_link`, camera, legs) that says where everything is; also explains odometry drift.
-4. [Object detection](object-detection.md) - computer vision: YOLOv8 finds objects in the camera picture and remembers roughly where they are; the older MobileNet `coco_detector` is to be retired. Max's current focus.
+4. [Object detection](object-detection.md) - computer vision: YOLOv8 finds objects in the camera picture and remembers roughly where they are. Max's current focus.
 
 Read Lidar and TF first if you are heading for mapping; read Camera and Object detection first if you are heading for computer vision.
 

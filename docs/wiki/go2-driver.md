@@ -2,7 +2,7 @@
 title: Go2 driver
 parent: driver
 code: [src/go2_robot_sdk/**]
-verified: c41860ecdc70
+verified: 89d59c6d1799
 ---
 
 # Go2 driver
@@ -28,7 +28,7 @@ The code is split into layers: `domain/` (plain data and constants, like the rob
 
 **The default launch file** `robot.launch.py` is what Docker runs on start. Besides the driver it starts the robot model publisher, a lidar-to-laser-scan converter (`/scan`), the lidar processor, a text-to-speech node, the gamepad nodes, [twist_mux](twist-mux.md), RViz, Foxglove Bridge (a data viewer you open in a browser or app), SLAM and Nav2.
 Turn parts off with arguments such as `rviz2:=false`, `nav2:=false`, `slam:=false`, `foxglove:=false`, `joystick:=false`, `teleop:=false`. `driver:=false` leaves out the driver itself; the [Simulator](simulator.md) uses it to run the same stack with its own stand-in driver.
-Other launch files (`robot_cpp`, `navigation`, `mapping`, `webrtc_web`) are variants; note `webrtc_web.launch.py` skips twist_mux.
+`navigation.launch.py` is the one other launch file (saved-map navigation).
 
 **Configs** live in `config/`: `twist_mux.yaml`, `joystick.yaml`, `nav2_params.yaml` (explained on the [Nav2](nav2.md) page), `mapper_params_online_async.yaml` (SLAM) and the RViz layouts. In the default layout (`single_robot_conf.rviz`) the view follows the robot (`base_link`) instead of staying where it started, and every layout reads the robot model with "Transient Local" durability, so the model shows even when RViz opens after the robot model was published.
 
@@ -70,4 +70,4 @@ cd /ros2_ws && colcon test --packages-select go2_robot_sdk && colcon test-result
 
 `test/` holds the driver tests; the robot build check on GitHub runs them with this same `colcon test` on every pull request ([ros_build.yaml](https://github.com/maxhawksby/go2-fusion/blob/426e5314386451e7720971e3eb55b425584e859e/.github/workflows/ros_build.yaml)).
 
-<!-- sources: src/go2_robot_sdk/go2_robot_sdk/main.py; presentation/go2_driver_node.py (env vars, params, topics, video error limit); application/services/robot_control_service.py (explicit stop); infrastructure/webrtc/connection_health.py; launch/robot.launch.py (nodes, launch args); launch/webrtc_web.launch.py; docker/Dockerfile CMD; docs/TEST_LOG.md 2026-10-11; docs/WINDOWS_SETUP.md troubleshooting; docs/FUSION.md row 15 and follow-up 6; git log origin/fix/nav-obstacle-safety (6b42eac); test/test_connection_health.py; colcon test: the robot build check (.github/workflows/ros_build.yaml) runs it in a stock Humble container with requirements.txt and passed on master 426e531 (run 43877445933: 334 tests, 0 failures); TODO(owner): does it also pass in our own Docker image? -->
+<!-- sources: src/go2_robot_sdk/go2_robot_sdk/main.py; presentation/go2_driver_node.py (env vars, params, topics, video error limit); application/services/robot_control_service.py (explicit stop); infrastructure/webrtc/connection_health.py; launch/robot.launch.py (nodes, launch args); docker/Dockerfile CMD; docs/TEST_LOG.md 2026-10-11; docs/WINDOWS_SETUP.md troubleshooting; docs/FUSION.md row 15 and follow-up 6; git log origin/fix/nav-obstacle-safety (6b42eac); test/test_connection_health.py; colcon test: the robot build check (.github/workflows/ros_build.yaml) runs it in a stock Humble container with requirements.txt and passed on master 426e531 (run 43877445933: 334 tests, 0 failures); TODO(owner): does it also pass in our own Docker image? -->

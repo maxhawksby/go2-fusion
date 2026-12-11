@@ -26,7 +26,7 @@ The repo starts with a **fresh git history** (one first commit), so old commits 
 
 | # | What | Choice | Why | Files |
 | --- | --- | --- | --- | --- |
-| 1 | Object detector | Bring in Riley's `object_detection` (YOLOv8). Its pose topic is renamed `/detected_objects` to `/detected_objects/poses` (later replaced by the labeled `visualization_msgs/MarkerArray` topic `/detected_objects/markers`; see its README). Keep `coco_detector` for now. Declare its missing `cv_bridge` and `geometry_msgs` deps. Add `ultralytics==8.4.174` to `requirements.txt`. | YOLO is more accurate and gives rough positions. `coco_detector` already uses `/detected_objects` with a different message type, and two types on one topic break it. `ultralytics` installs in the same pip command as our CPU-only torch, so it does not pull the multi-GB CUDA torch (checked: torch stays `2.14.1+cpu`). | `src/object_detection/`, `requirements.txt` |
+| 1 | Object detector | Bring in Riley's `object_detection` (YOLOv8). Its pose topic is renamed `/detected_objects` to `/detected_objects/poses` (later replaced by the labeled `visualization_msgs/MarkerArray` topic `/detected_objects/markers`; see its README). Keep `coco_detector` for now (deleted 2026-12-11). Declare its missing `cv_bridge` and `geometry_msgs` deps. Add `ultralytics==8.4.174` to `requirements.txt`. | YOLO is more accurate and gives rough positions. `coco_detector` already uses `/detected_objects` with a different message type, and two types on one topic break it. `ultralytics` installs in the same pip command as our CPU-only torch, so it does not pull the multi-GB CUDA torch (checked: torch stays `2.14.1+cpu`). | `src/object_detection/`, `requirements.txt` |
 | 2 | Drive-command collisions | Every drive source gets its own twist_mux input (table below). Changed: `keyboard_teleop`, the RViz KeyboardTeleop panel, `go2_llm_agent`, `object_navigation`. | Before, the keyboard, the agent and object navigation all published `/cmd_vel`, the same input as Nav2, so whoever published last won. Now manual driving beats autonomy, and the node with no obstacle avoidance yields to everything. | `src/go2_robot_sdk/config/twist_mux.yaml`, `src/keyboard_teleop/`, `src/go2_rviz_plugins/src/`, `src/go2_llm_agent/`, `src/object_navigation/` |
 | 3 | `go2_llm_agent` | Brought in as-is, except the topic change (2) and the sit fix (11). Its pip deps (langchain, langgraph, fastapi, ...) are **not** added to the image. | Its replacement was still being decided (see "Decided since"). It builds, but does not run. | `src/go2_llm_agent/` |
 | 4 | `object_navigation` | Brought in, on the lowest twist_mux priority. | Useful demo of "walk to the chair", but it has no obstacle avoidance. | `src/object_navigation/` |
@@ -55,7 +55,7 @@ Defined in `src/go2_robot_sdk/config/twist_mux.yaml`. [twist_mux](twist-mux.md) 
 | 10 | `/cmd_vel_joy` | Gamepad, only while LB (deadman button) is held |
 | 9 | `/cmd_vel_keyboard` | `keyboard_teleop`, RViz KeyboardTeleop panel |
 | 6 | `/cmd_vel_mapper` | [Auto mapper](auto-mapper.md) recovery moves (backing up or sliding when stuck; added after the fusion) |
-| 5 | `/cmd_vel` | Nav2 (also the auto mapper's goals and the map viewers, through Nav2) |
+| 5 | `/cmd_vel` | Nav2 (also the auto mapper's goals and the RViz MapViewer panel, through Nav2) |
 | 4 | `/cmd_vel_agent` | [LLM agent](llm-agent.md) |
 | 3 | `/cmd_vel_object_nav` | [Object navigation](object-navigation.md) |
 
@@ -83,12 +83,12 @@ Decisions made after the fusion are short records in [`docs/adr/`](https://githu
 
 ## Follow-ups for the team
 
-1. **Lidar topic mismatch (verify on the robot first).** Luis's remap (row 15) now fixes this for `robot.launch.py`; confirm on the robot and check `robot_cpp.launch.py`. `lidar_processor`'s `lidar_to_pointcloud` subscribes to `/robot0/point_cloud2` in single-robot mode, but the driver publishes `/point_cloud2`. Check on the robot before changing it.
+1. **Lidar topic mismatch (verify on the robot first).** Luis's remap (row 15) now fixes this for `robot.launch.py`; confirm on the robot (`robot_cpp.launch.py` was deleted 2026-12-11). `lidar_processor`'s `lidar_to_pointcloud` subscribes to `/robot0/point_cloud2` in single-robot mode, but the driver publishes `/point_cloud2`. Check on the robot before changing it.
 2. **Faster lidar decoder.** The `fix_hz_lidar_stream` branch swaps the WASM lidar decoder for an LZ4 one (claimed about 2 Hz to about 62 Hz). Do not merge the branch (it deletes too much); if low lidar rate hurts mapping, port just its `lidar_decoder_lz4.py` into the current driver.
-3. **Retire `coco_detector`.** Once `object_detection` also publishes standard `vision_msgs/Detection2DArray`, remove `coco_detector` and decide whether YOLO should take over `/detected_objects`.
+3. **`coco_detector` is gone.** Deleted 2026-12-11: nothing subscribed to `/detected_objects`. It stays in git history.
 4. **Robot re-test.** Partly done: the 2026-10-11 lab session in the [Test log](test-log.md) passed connect, camera, RViz, lidar, YOLO speed on CPU and the twist_mux priority order, and found the idle keyboard bug (row 16). Still to check: the driver reconnects after a Wi-Fi drop, a drive source going quiet stops the dog (zero `cmd_vel` is now sent), TTS with the new 4 KB chunks, each twist_mux input actually reaching the driver, the sit message, the RViz panels, and `CONN_TYPE=webrtc` as the compose default.
 5. **Gamepad: LB deadman test no longer required.** The team no longer drives with an Xbox gamepad; it uses the Oak ROS2 pad, which sends signals differently. The code is unchanged: a pad on `/joy` still drives through `teleop_twist_joy` on `/cmd_vel_joy` (priority 10) only while LB (button 4) is held, which was verified with simulated input in Docker. The Oak ROS2 pad talks straight to Oak and skips ROS (Max, 2026-10-22).
-6. **`webrtc_web.launch.py` skips twist_mux** (tracked in [#72](https://github.com/maxhawksby/go2-fusion/issues/72)). That launch file connects the driver straight to `/cmd_vel`, so the keyboard, agent and object-navigation topics do nothing there. Only `robot.launch.py` / `robot_cpp.launch.py` use the priority table.
+6. **`webrtc_web.launch.py` is gone** (it skipped twist_mux, [#72](https://github.com/maxhawksby/go2-fusion/issues/72)). Deleted 2026-12-11. Only `robot.launch.py` and `navigation.launch.py` use the priority table.
 
 ## External reuse review
 

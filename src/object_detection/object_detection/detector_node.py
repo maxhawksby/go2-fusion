@@ -120,9 +120,9 @@ class ObjectDetector(Node):
             10
         )
 
-        # Labeled markers for RViz. Not /detected_objects: coco_detector
-        # already publishes vision_msgs/Detection2DArray there, and two
-        # message types on one topic break both.
+        # Labeled markers for RViz, on their own topic. Not /detected_objects:
+        # that name belongs to vision_msgs/Detection2DArray, and two message
+        # types on one topic break both.
         self.marker_pub = self.create_publisher(
             MarkerArray,
             "/detected_objects/markers",

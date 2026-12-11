@@ -62,7 +62,7 @@ On Windows from PowerShell, add `-f docker-compose.windows.yml` after `docker co
 
 ## Connects to
 
-- [Command cheat sheet](commands.md): copy-paste commands for RViz, the map viewers, keyboard driving, auto mapping and full rebuilds.
+- [Command cheat sheet](commands.md): copy-paste commands for RViz, keyboard driving, auto mapping and full rebuilds.
 - [WSL and Windows](wsl.md): which compose file to use on Windows.
 - [Lab checklist](lab-checklist.md): starting the container against the real Oak.
 - [Go2 driver](go2-driver.md): what the container launches by default.
