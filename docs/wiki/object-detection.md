@@ -1,8 +1,8 @@
 ---
 title: Object detection
 parent: senses
-code: [src/object_detection/**, src/coco_detector/**]
-verified: 6c9a3c4cce8e
+code: [src/object_detection/**]
+verified: 9a352e591468
 ---
 
 # Object detection
@@ -28,8 +28,6 @@ Part of: [Senses](senses.md)
 
 **Any object by name (optional).** With YOLOE weights (`model_path:=yoloe-26s-seg.pt`, the open-vocabulary model SocialNav uses) the `classes` parameter lists what to look for in plain words, for example `person,chair,red box`, instead of YOLO's fixed 80 classes.
 
-**The older detector.** `coco_detector` is a second, older detector that uses a different network (MobileNet, from the torchvision library). It publishes the standard ROS message `vision_msgs/Detection2DArray` on `/detected_objects`, with a default confidence cut-off of 0.5 (it was 0.9, which missed most objects) and no positions or memory. It is kept for now and is planned to be retired (see [Decisions](decisions.md), follow-up 3).
-
 **Settings.** `object_detection` was written by Riley Francis in ROS2-LLM-Nav (a private repo); its pose topic was renamed from `/detected_objects` to `/detected_objects/poses` when it came into this repo, and later replaced by the labeled markers on `/detected_objects/markers`. Its parameters:
 
 | Parameter | Default | Meaning |
@@ -43,8 +41,6 @@ Part of: [Senses](senses.md)
 | `track_people` | `True` | Track people, forecast their walk and find groups (`/people`) |
 
 To change the default weights, add the file to `models/`, list it in `setup.py` `data_files`, and update the default in `detector_node.py`. It needs `ultralytics` from pip, which is in the repo's `requirements.txt`, so the Docker image has it.
-
-`coco_detector` comes from [jfrancis71/ros2_coco_detector](https://github.com/jfrancis71/ros2_coco_detector) (demo: https://www.youtube.com/watch?v=emUs0nwwde8), chosen for its simple code and standard ROS messages. Its parameters: `publish_annotated_image` (default `True`), `device` (default `auto`, which uses a GPU if one is available and else the CPU; `cpu` or `cuda` forces one, and the node logs which it runs on), `detection_rate_hz` (default 10, the most pictures per second it runs on; 0 or less means every picture), and `detection_threshold` (default 0.5, between 0.0 and 1.0; higher rejects more detections, so raise it if you get too many false ones). It puts the class name straight into the message's `class_id` (for example `dog`) instead of an ID to look up. The first run downloads the MobileNet network (`fasterrcnn_mobilenet_v3_large_320_fpn`), then it is cached.
 
 ## Connects to
 
@@ -65,14 +61,12 @@ Topics (a topic is a named channel that ROS programs publish messages to and lis
 | `/detected_objects_dict` | `object_detection` writes | The JSON memory |
 | `/people` | `object_detection` writes | JSON, `odom` frame: each person's `x`, `y`, speed `vx`/`vy` (m/s), `group` (a number, or null when alone) and `path` (12 points, 0.4 s apart) |
 | `/people/markers` | `object_detection` writes | RViz: orange dot per person, yellow forecast line, blue ring per group; only built while someone watches |
-| `/detected_objects` | `coco_detector` writes | Standard detection message, no positions |
-| `/annotated_image` | `coco_detector` writes | Picture with boxes |
 
 ## How it breaks
 
 - **Positions are rough.** No depth camera and no use of the camera calibration: distance is the box-height guess above, so TF only moves a rough guess onto the map. A chair half out of view looks shorter, so it looks farther away.
 - **Speed.** About 4.5 pictures a second on CPU, 55 to 130 ms each, measured on Oak on 2026-10-11 ([Test log](test-log.md)). Results lag the camera by about one picture.
-- **First run needs internet.** `ultralytics` downloads a font the first time it draws boxes, and `coco_detector` downloads its network.
+- **First run needs internet.** `ultralytics` downloads a font the first time it draws boxes.
 - **People forecasts are only as good as the positions.** They use the same rough distance guess. A person partly out of the picture seems to jump away, which looks like a fast walk for a moment. The straight line ignores turns and other people.
 - **No people without TF.** People need the `odom` pose from the driver; without it the node warns every 5 s ("No odom pose, people not tracked") and `/people` stays quiet. Objects still work.
 - **YOLOE is untested on Oak.** The first time `classes` is set, YOLOE downloads a 254 MB text model (`mobileclip2_b.ts`, the `text_model` that Ultralytics 8.4.174's YOLOE-26 config names), so the first start needs internet and takes longer ([detector_node.py](https://github.com/maxhawksby/go2-fusion/blob/426e5314386451e7720971e3eb55b425584e859e/src/object_detection/object_detection/detector_node.py#L93-L94), [requirements.txt](https://github.com/maxhawksby/go2-fusion/blob/426e5314386451e7720971e3eb55b425584e859e/requirements.txt#L13)). TODO(Luis): does `yoloe-26s-seg.pt` run in the container, and how many pictures a second does it manage on the CPU?
@@ -81,12 +75,11 @@ Topics (a topic is a named channel that ROS programs publish messages to and lis
 
 **Max** owns computer vision. His goal: YOLO that remembers objects in a local memory, to make mapping rooms easier.
 
-TODO(owner): Max to add the plan, for example longer memory than 20 seconds and retiring `coco_detector`.
+TODO(owner): Max to add the plan, for example longer memory than 20 seconds.
 
 ## The code
 
 - YOLO detector: https://github.com/maxhawksby/go2-fusion/tree/master/src/object_detection (main file `object_detection/detector_node.py`)
-- Older detector: https://github.com/maxhawksby/go2-fusion/tree/master/src/coco_detector
 
 No launch file starts either detector; run it by hand inside the Docker container while the robot stack runs:
 
@@ -98,4 +91,4 @@ docker compose exec unitree_ros bash -ic 'ros2 topic echo /detected_objects_dict
 
 Try other weights without rebuilding: add `--ros-args -p model_path:=/path/to/weights.pt`. Python edits need only a node restart, no rebuild. On a Windows host add `-f docker-compose.windows.yml` after `docker compose`.
 
-<!-- sources: src/object_detection/README.md, src/object_detection/object_detection/detector_node.py, src/coco_detector/coco_detector/coco_detector_node.py, src/coco_detector/README.md, docs/FUSION.md (rows 1, follow-up 3), docs/TEST_LOG.md (2026-10-11), coco_detector README parameters and origin (2026-10-22 README trim), AGENTS.md, src/go2_llm_agent/README.md, src/object_navigation/README.md, origin/feat/yolo-map-memory commits b078372 2e66325 3ac8bce and its object_detection README, contract team updates week of 2026-10-18 -->
+<!-- sources: src/object_detection/README.md, src/object_detection/object_detection/detector_node.py, docs/FUSION.md (rows 1, follow-up 3), docs/TEST_LOG.md (2026-10-11), AGENTS.md, src/go2_llm_agent/README.md, src/object_navigation/README.md, origin/feat/yolo-map-memory commits b078372 2e66325 3ac8bce and its object_detection README, contract team updates week of 2026-10-18 -->

@@ -2,7 +2,7 @@
 title: People
 parent: team
 code: [CONTRIBUTING.md, AGENTS.md]
-verified: 3ada3bc3dfa3
+verified: d11d2d647d7e
 ---
 
 # People

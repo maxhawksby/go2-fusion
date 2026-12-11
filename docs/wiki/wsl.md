@@ -70,7 +70,7 @@ Topics seen publishing in testing:
 | Laser scan | `/scan` | about 5 Hz |
 
 The upstream README's names `/go2_camera/color/image` and `/pointcloud/aggregated` do not match this build. `/pointcloud/aggregated`, `/pointcloud/filtered` and `/pointcloud/downsampled` published nothing in testing.
-Foxglove cannot click-to-navigate like the C++ map viewer, but it shows the same map and sensor data, with no WSL setup.
+Foxglove cannot click-to-navigate like the RViz MapViewer panel, but it shows the same map and sensor data, with no WSL setup.
 
 To send a command from a second PowerShell (this one, api_id 1016, is a sport-mode command):
 
@@ -98,7 +98,7 @@ Use this path when you need a window (RViz, the C++ map viewer).
    docker compose logs -f unitree_ros    # Ctrl+C stops following; the container keeps running
    ```
    Success: `Robot 0 validated and ready`. Shell in: `docker compose exec unitree_ros bash`. Stop: `docker compose down`.
-5. Check a window can appear: `docker compose exec unitree_ros bash -ic "ros2 run go2_map_viewer_cpp map_viewer_node"`. A "Go2 Map Viewer" window should open (look in the taskbar; WSLg windows can open behind others).
+5. Check a window can appear: `docker compose exec unitree_ros bash -ic "ros2 run rviz2 rviz2"`. An RViz window should open (look in the taskbar; WSLg windows can open behind others).
 
 Run every Path B command inside the WSL shell, not PowerShell: that is what makes the display socket (`/tmp/.X11-unix`) point at WSLg's. All the tools and their commands are on the [Command cheat sheet](commands.md).
 
@@ -118,7 +118,7 @@ Only one of the Docker container or the native launch can hold the robot's conne
 
 - [Docker](docker.md): the compose files and edit loop.
 - [Command cheat sheet](commands.md): every tool's run command, including RViz from PowerShell.
-- [RViz panels](rviz-panels.md) and [Map viewers](map-viewers.md): the windows Path B can show.
+- [RViz panels](rviz-panels.md): the window Path B can show.
 - [Lab checklist](lab-checklist.md): connecting to Oak.
 
 ## How it breaks

@@ -29,7 +29,7 @@ Nav2's `/cmd_vel` goes into [twist_mux](twist-mux.md) at priority 5: the gamepad
 - [SLAM](slam.md) - provides `/map` and the `map` frame.
 - [Lidar](lidar.md) - `/scan` feeds both costmaps.
 - [twist_mux](twist-mux.md) - receives Nav2's `/cmd_vel`.
-- [Auto mapper](auto-mapper.md), [Map viewers](map-viewers.md) and the [RViz panels](rviz-panels.md) "Nav2 Goal" tool - all send goals to `/navigate_to_pose`.
+- [Auto mapper](auto-mapper.md) and the [RViz panels](rviz-panels.md) MapViewer and "Nav2 Goal" tools - all send goals to `/navigate_to_pose`.
 
 ## How it breaks
 
@@ -40,7 +40,6 @@ From the repo's records and Luis's comments in `nav2_params.yaml`:
 - **Walking into walls.** At a 3 Hz controller the robot covered about 0.2 m between corrections and drifted into walls (now 10 Hz). With `max_vel_x` 3.0 but the smoother capping at 0.5, the robot did not follow its own plan (now both 0.5). A collision check that looked only at the robot's center let the 0.36 m nose touch walls (now checks the full footprint).
 - **Paths hugging walls** at a 0.25 m cushion (now 0.55 m).
 - **Global costmap blind to live obstacles**: a relative topic name pointed at a topic nobody published (now absolute `/scan`).
-- **Not driving at all** under `webrtc_web.launch.py`, which skips twist_mux ([Decisions](decisions.md), follow-up 6).
 - **Auto mapper waiting forever for a costmap.** Nav2 used to re-send the full local costmap only when its rolling window moved, so after Oak stopped or spun in place the [auto mapper](auto-mapper.md) never got a fresh one and stalled ("timed out waiting for fresh costmap"). Found in the [Simulator](simulator.md); `always_send_full_costmap: True` on the local costmap fixes it. Not yet confirmed on Oak.
 - **Blind outside the scan's height band.** `/scan` keeps only points from 0.1 m below to 0.5 m above the body center (`robot.launch.py`), so Nav2 cannot see anything lower or higher than that.
 

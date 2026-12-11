@@ -5,7 +5,7 @@ parent: lab-setup
 
 # Command cheat sheet
 
-This page is the copy-paste list of one-off commands for the running Docker stack: RViz, the map viewers, keyboard driving, auto mapping and rebuilds.
+This page is the copy-paste list of one-off commands for the running Docker stack: RViz, keyboard driving, auto mapping and rebuilds.
 
 Part of: [Lab setup](lab-setup.md)
 
@@ -38,18 +38,6 @@ docker compose exec unitree_ros bash -c 'ps aux | grep rviz2 | grep -v grep'    
 
 Closing RViz on Humble often ends with `rcl node's context is invalid` and exit code 139. That is a crash during shutdown and can be ignored.
 
-## Map viewers
-
-See [Map viewers](map-viewers.md). Both open a window.
-
-**C++ viewer:** click the map to send a Nav2 goal, `C` or `Esc` to cancel.
-
-```shell
-docker compose exec unitree_ros bash -ic 'ros2 run go2_map_viewer_cpp map_viewer_node'
-```
-
-No window available? Foxglove shows the same map and sensor data with no WSL setup, but cannot click-to-navigate (see [WSL and Windows](wsl.md)).
-
 ## Keyboard controller
 
 Needs no display, so it works through `docker-compose.windows.yml` as-is. See [Keyboard teleop](keyboard-teleop.md).
@@ -78,7 +66,7 @@ docker compose exec unitree_ros bash -c \
    cd /ros2_ws && colcon build --symlink-install --packages-select <pkg_name>'
 ```
 
-(`cbs <pkg_name>` in a container shell does the same.) C++ packages such as `go2_map_viewer_cpp` always need this after a source change.
+(`cbs <pkg_name>` in a container shell does the same.) C++ packages such as `go2_rviz_plugins` always need this after a source change.
 
 Rebuilding the whole image from scratch, for example to clear out stale baked content:
 

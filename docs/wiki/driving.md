@@ -55,7 +55,7 @@ The full story, and why each lane sits where it does, is on the [twist_mux](twis
 ## How Driving connects to the rest of Oak
 
 - **[Driver](driver.md):** receives the winning command on `/cmd_vel_out` and sends it to the robot over Wi-Fi.
-- **[Maps & Nav](maps-nav.md):** [Nav2](nav2.md) and the [auto mapper](auto-mapper.md) drive on their own lanes. The [map viewers](map-viewers.md) and the RViz MapViewer panel send goals to Nav2 rather than driving directly.
+- **[Maps & Nav](maps-nav.md):** [Nav2](nav2.md) and the [auto mapper](auto-mapper.md) drive on their own lanes. The RViz MapViewer panel sends goals to Nav2 rather than driving directly.
 - **[Brains](brains.md):** the [LLM agent](llm-agent.md) and [object navigation](object-navigation.md) drive on the two lowest lanes, so a person can always take over.
 - **[Lab setup](lab-setup.md):** everything here runs inside the Docker container described there.
 

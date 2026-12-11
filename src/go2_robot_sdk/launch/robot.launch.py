@@ -225,20 +225,6 @@ class Go2NodeFactory:
                     'map_save': self.config.save_map
                 }],
             ),
-            # Advanced point cloud aggregator
-            Node(
-                package='lidar_processor',
-                executable='pointcloud_aggregator',
-                name='pointcloud_aggregator',
-                parameters=[{
-                    'max_range': 20.0,
-                    'min_range': 0.1,
-                    'height_filter_min': -2.0,
-                    'height_filter_max': 3.0,
-                    'downsample_rate': 5,
-                    'publish_rate': 10.0
-                }],
-            ),
             # TTS Node (new separate package)
             Node(
                 package='speech_processor',

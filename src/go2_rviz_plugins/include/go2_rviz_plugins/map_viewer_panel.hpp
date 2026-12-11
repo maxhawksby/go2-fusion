@@ -89,8 +89,7 @@ private:
 
 // Owns a dedicated rclcpp::Node (spun on a background thread, separate from
 // RViz's own ROS plumbing) so it can subscribe to /map, look up the
-// map->base_link transform, and drive a NavigateToPose action client, the
-// same responsibilities go2_map_viewer_cpp's standalone node has.
+// map->base_link transform, and drive a NavigateToPose action client.
 class MapViewerPanel : public rviz_common::Panel
 {
   Q_OBJECT
@@ -142,9 +141,8 @@ private:
   std::mutex status_mutex_;
   QString pending_status_;
 
-  // Goal lifecycle: mirrors go2_map_viewer_cpp's map_viewer_node.cpp. A
-  // generation counter stops a late/stale goal response or result from
-  // clobbering the handle for whatever goal is actually current, and
+  // Goal lifecycle: a generation counter stops a late/stale goal response or
+  // result from clobbering the handle for whatever goal is actually current, and
   // cancel_requested_ remembers a cancel pressed before a goal was even
   // accepted so it isn't silently dropped.
   std::mutex goal_mutex_;

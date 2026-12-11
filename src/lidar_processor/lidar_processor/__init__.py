@@ -5,7 +5,7 @@
 LiDAR Processor Package
 
 This package provides ROS2 nodes for processing LiDAR data from Go2 robot,
-including point cloud aggregation and 3D mapping capabilities.
+including 3D mapping capabilities.
 """
 
 __version__ = "1.0.0"
@@ -14,5 +14,4 @@ __license__ = "BSD-3-Clause"
 
 __all__ = [
     'lidar_to_pointcloud_node',
-    'pointcloud_aggregator_node',
 ] 

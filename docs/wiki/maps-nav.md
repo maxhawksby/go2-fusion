@@ -16,7 +16,7 @@ Think of how you would find your way around a new building:
 1. You look around and sketch a floor plan as you go, keeping track of where you are on it. That is **[SLAM](slam.md)**.
 2. Someone points at a spot on the plan and you plan a route around the furniture and walk it, stepping around anything in the way. That is **[Nav2](nav2.md)**.
 3. Nobody points anywhere, so you go and check the doorways and corners you haven't seen yet, until the plan is complete. That is the **[Auto mapper](auto-mapper.md)**.
-4. A friend watches the plan fill in on a screen and taps where you should go next. Those are the **[Map viewers](map-viewers.md)** (and RViz).
+4. A friend watches the plan fill in on a screen and taps where you should go next. That is the MapViewer panel in RViz (see [RViz panels](rviz-panels.md)).
 5. A judge records the run, saves its evidence and compares repeated trials. That is the **[Scoreboard](scoreboard.md)**.
 
 All of it runs on the laptop, inside Docker, as part of the normal robot stack (`robot.launch.py` starts SLAM and Nav2 by default). It is built from the [Senses](senses.md): the lidar's flat scan `/scan` and the robot's odometry, tied together by TF.
@@ -26,8 +26,7 @@ All of it runs on the laptop, inside Docker, as part of the normal robot stack (
 1. [SLAM](slam.md) - `slam_toolbox` builds a 2D grid map of the room (`/map`) from `/scan` and odometry, and keeps correcting where Oak is on it.
 2. [Nav2](nav2.md) - plans a path to a goal on the map and steers Oak along it, publishing on `/cmd_vel` (twist_mux priority 5).
 3. [Auto mapper](auto-mapper.md) - autonomous frontier exploration: finds unexplored edges of the SLAM map and sends Nav2 goals there. It moves the robot on its own.
-4. [Map viewers](map-viewers.md) - a learning viewer of the live map: an SFML C++ window where a click sends a Nav2 goal.
-5. [Scoreboard](scoreboard.md) - measurement-only recording, reports and deterministic bag replay for automapper trials.
+4. [Scoreboard](scoreboard.md) - measurement-only recording, reports and deterministic bag replay for automapper trials.
 
 ## Three words you will meet everywhere
 
@@ -64,6 +63,6 @@ All of it runs on the laptop, inside Docker, as part of the normal robot stack (
 
 ## Safety
 
-Nav2, the map viewer click and the auto mapper all move the robot. Only use them with a person watching Oak, and know the stop: Ctrl+C the explorer, cancel the Nav2 goal, or hold the gamepad / press a key to override (see [Auto mapper](auto-mapper.md)).
+Nav2, the RViz MapViewer click and the auto mapper all move the robot. Only use them with a person watching Oak, and know the stop: Ctrl+C the explorer, cancel the Nav2 goal, or hold the gamepad / press a key to override (see [Auto mapper](auto-mapper.md)).
 
-<!-- sources: launch/robot.launch.py, config/twist_mux.yaml, config/nav2_params.yaml, config/mapper_params_online_async.yaml, src/go2_auto_mapper/README.md, src/go2_map_viewer_cpp/README.md, go2_map_viewer_julia/README.md, docs/TEST_LOG.md, contract team updates (Luis), the four Maps and navigation program pages -->
+<!-- sources: launch/robot.launch.py, config/twist_mux.yaml, config/nav2_params.yaml, config/mapper_params_online_async.yaml, src/go2_auto_mapper/README.md, docs/TEST_LOG.md, contract team updates (Luis), the four Maps and navigation program pages -->

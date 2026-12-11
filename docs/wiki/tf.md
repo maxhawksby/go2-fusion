@@ -2,7 +2,7 @@
 title: TF and robot model
 parent: senses
 code: [src/go2_robot_sdk/urdf/**, src/go2_robot_sdk/meshes/**, src/go2_robot_sdk/dae/**, src/go2_robot_sdk/calibration/**]
-verified: 5133222e3146
+verified: f1e792ae9f33
 ---
 
 # TF and robot model
@@ -28,14 +28,14 @@ Part of: [Senses](senses.md)
 
 **Odometry drift.** Odometry is the robot's step counting: "I walked about 1 m forward and turned about 90 degrees". Each guess is a little off, and the errors add up, like walking through your house with your eyes shut: after a few rooms you think you are in the kitchen doorway but you are a step to the left. That growing error is drift. SLAM fixes it by comparing what the lidar sees with the map and nudging `map` -> `odom`, so `odom` can drift while `map` stays true.
 
-**The robot model (URDF).** `go2.urdf` is a text file that lists every body part (a "link") and every joint, with sizes, positions and the 3D shapes in `dae/` that RViz draws. For example the camera is placed 4.5 cm ahead of and 3 cm above the upper head. Variants: `multi_go2.urdf` (several robots, frames prefixed `robot0/`), `go2_with_realsense.urdf` and `go2_on_steroids.urdf`. The `calibration/` files describe the camera lens (see [Camera](camera.md)).
+**The robot model (URDF).** `go2.urdf` is a text file that lists every body part (a "link") and every joint, with sizes, positions and the 3D shapes in `dae/` that RViz draws. For example the camera is placed 4.5 cm ahead of and 3 cm above the upper head. The one variant is `multi_go2.urdf` (several robots, frames prefixed `robot0/`). The `calibration/` files describe the camera lens (see [Camera](camera.md)).
 
 ## Connects to
 
 - [Go2 driver](go2-driver.md) - publishes `/joint_states`, `/odom`, `/imu` and `odom` -> `base_link`.
 - [SLAM](slam.md) - publishes `map` -> `odom`.
 - [Lidar](lidar.md) and [Camera](camera.md) - their messages are stamped with `odom` and `front_camera`.
-- [Nav2](nav2.md), [Auto mapper](auto-mapper.md), [Map viewers](map-viewers.md) - all look up where `base_link` is on `map`.
+- [Nav2](nav2.md), [Auto mapper](auto-mapper.md) - all look up where `base_link` is on `map`.
 - [Object detection](object-detection.md) - uses TF to put the objects it remembers on the map (merged in [d0d7409](https://github.com/maxhawksby/go2-fusion/commit/d0d7409b7262768ccbd527f628a5c2a7388bba39)).
 
 ## How it breaks
@@ -67,4 +67,4 @@ docker compose exec unitree_ros bash -ic 'ros2 run tf2_ros tf2_echo map base_lin
 docker compose exec unitree_ros bash -ic 'ros2 run tf2_tools view_frames'   # writes frames.pdf
 ```
 
-<!-- sources: src/go2_robot_sdk/urdf/go2.urdf (links, joints, front_camera_joint, radar_joint, map_joint, odom_joint), launch/robot.launch.py (robot_state_publisher), go2_robot_sdk/infrastructure/ros2/ros2_publisher.py (odom transform), config/mapper_params_online_async.yaml (transform_timeout), config/nav2_params.yaml (voxel layer comments), go2_map_viewer_julia/README.md, docs/TEST_LOG.md, contract team updates (Adib); joint history: git log -- src/go2_robot_sdk/urdf/go2.urdf (359def8, f926bb8), gh pr view 62 67 69, upstream abizovnuralem/go2_ros2_sdk commits for go2_robot_sdk/urdf/go2.urdf (e10bba6) -->
+<!-- sources: src/go2_robot_sdk/urdf/go2.urdf (links, joints, front_camera_joint, radar_joint, map_joint, odom_joint), launch/robot.launch.py (robot_state_publisher), go2_robot_sdk/infrastructure/ros2/ros2_publisher.py (odom transform), config/mapper_params_online_async.yaml (transform_timeout), config/nav2_params.yaml (voxel layer comments), docs/TEST_LOG.md, contract team updates (Adib); joint history: git log -- src/go2_robot_sdk/urdf/go2.urdf (359def8, f926bb8), gh pr view 62 67 69, upstream abizovnuralem/go2_ros2_sdk commits for go2_robot_sdk/urdf/go2.urdf (e10bba6) -->

@@ -2,7 +2,7 @@
 title: Lidar
 parent: senses
 code: [src/lidar_processor/**, src/lidar_processor_cpp/**, src/go2_robot_sdk/go2_robot_sdk/infrastructure/sensors/lidar_decoder.py]
-verified: 60d9fd799956
+verified: 5f157b3a51ed
 ---
 
 # Lidar
@@ -23,9 +23,9 @@ Part of: [Senses](senses.md)
 
 - `lidar_to_pointcloud` merges every cloud it receives into one big cloud on `/pointcloud/aggregated` (up to 1,000,000 points) and saves it every 10 s as a `.ply` 3D file (`3d_map.ply` by default). The Python version saves it in the `map` frame, so when SLAM corrects the map the file moves with it, and has a `/lidar_to_pointcloud/reset` service behind the RViz "Reset maps" button.
 - **The Python version follows changes.** It splits the floor into 25 cm squares (`refresh_cell_size`). Each fresh cloud replaces the 3D map in every square it has points in, and leaves the rest alone. Since the floor is in the cloud all around the robot, the squares near Oak are refreshed even where an object is gone, so a moved chair or a person who walked by drops out. Over `max_points`, the squares seen longest ago are dropped first. Like a whiteboard you rewrite only where you are looking.
-- `pointcloud_aggregator` cleans that cloud up (distance and height limits, keeping every Nth point) and publishes `/pointcloud/filtered` and `/pointcloud/downsampled`.
+- The C++ package also has `pointcloud_aggregator_node`, which cleans that cloud up (distance and height limits, keeping every Nth point) and publishes `/pointcloud/filtered` and `/pointcloud/downsampled`. Only `navigation.launch.py` starts it. The Python aggregator was deleted on 2026-12-11: it published nothing and no consumer used its outputs.
 
-Their settings (the same in both versions):
+Their settings (`lidar_to_pointcloud` is the same in both versions; `pointcloud_aggregator` is C++ only):
 
 | Node | Parameter | Default | Meaning |
 | --- | --- | --- | --- |
@@ -44,7 +44,7 @@ Their settings (the same in both versions):
 
 The C++ version uses PCL (the Point Cloud Library), including PCL's statistical outlier removal. Its README lists three launch files (`lidar_to_pointcloud.launch.py`, `pointcloud_aggregator.launch.py`, `lidar_processing_pipeline.launch.py`), but the package has no `launch/` folder, so those commands fail; its two programs, `lidar_to_pointcloud_node` and `pointcloud_aggregator_node`, run through the robot launch files below (they need `robot_ip_lst`, which those pass in). It is BSD-3-Clause licensed.
 
-`robot.launch.py` starts the Python versions; `robot_cpp.launch.py`, `mapping.launch.py` and `navigation.launch.py` start the C++ versions.
+`robot.launch.py` starts the Python `lidar_to_pointcloud`; `navigation.launch.py` starts the C++ versions.
 
 ## Connects to
 
@@ -58,7 +58,7 @@ The C++ version uses PCL (the Point Cloud Library), including PCL's statistical 
 
 - **Odometry drift smears the cloud.** The driver's cloud piles up in `odom`, and odometry's height drifts, so the floor gets smeared from about -0.6 to +0.2 m. That is why Nav2 now ignores the cloud and uses `/scan` (comment in `nav2_params.yaml`).
 - **Out-of-view changes stay.** The Python 3D map only refreshes squares the current cloud covers, so something that moved in a room Oak has left stays until Oak looks there again. The C++ version still never forgets: points stay until the map is reset.
-- **Launch files disagree.** `mapping.launch.py` builds `/scan` from `/pointcloud/filtered` with a 0.3 m minimum and a -1 to 3 m height band ([mapping.launch.py](https://github.com/maxhawksby/go2-fusion/blob/426e5314386451e7720971e3eb55b425584e859e/src/go2_robot_sdk/launch/mapping.launch.py#L126-L134)). `navigation.launch.py` and `robot_cpp.launch.py` also start from `/pointcloud/filtered`, with a 0.1 m minimum and a -0.2 to 2 m height band ([navigation.launch.py](https://github.com/maxhawksby/go2-fusion/blob/426e5314386451e7720971e3eb55b425584e859e/src/go2_robot_sdk/launch/navigation.launch.py#L149-L157)). Only `robot.launch.py` has Luis's tuned values (-0.1 to 0.5 m), which `nav2_params.yaml` and the SLAM settings assume.
+- **Launch files disagree.** `navigation.launch.py` builds `/scan` from `/pointcloud/filtered` with a 0.1 m minimum and a -0.2 to 2 m height band ([navigation.launch.py](https://github.com/maxhawksby/go2-fusion/blob/426e5314386451e7720971e3eb55b425584e859e/src/go2_robot_sdk/launch/navigation.launch.py#L149-L157)). Only `robot.launch.py` has Luis's tuned values (-0.1 to 0.5 m), which `nav2_params.yaml` and the SLAM settings assume.
 - **The C++ README's launch commands fail**: the launch files it names are not in the package.
 - **The C++ version lags.** `lidar_processor_cpp` has no reset service, no refreshing and does not save in the map frame, so "Reset maps" only clears the 3D map under `robot.launch.py`.
 - **Topic name.** `lidar_to_pointcloud` listens on `/robot0/point_cloud2` in single-robot mode; launch files remap it to `/point_cloud2`. Finding what starts `lidar_to_pointcloud` and checking its input topic was one of the retests in issue [#71](https://github.com/maxhawksby/go2-fusion/issues/71), closed as not planned on 2026-11-15 ([Test log](test-log.md)).
@@ -82,9 +82,8 @@ cd docker
 docker compose exec unitree_ros bash -ic 'ros2 topic hz /point_cloud2'
 docker compose exec unitree_ros bash -ic 'ros2 topic echo /scan --once'
 docker compose run --rm unitree_ros bash -c 'python3 -m pytest /ros2_ws/src/lidar_processor/test'
-docker compose run --rm unitree_ros ros2 launch go2_robot_sdk robot_cpp.launch.py   # the stack with the C++ lidar nodes
 ```
 
 `lidar_processor/test/` holds its tests; the robot build check on GitHub runs them on every pull request.
 
-<!-- sources: src/lidar_processor/lidar_processor/lidar_to_pointcloud_node.py, frame_transform.py, pointcloud_aggregator_node.py, src/lidar_processor_cpp/README.md and src/*.cpp, src/go2_robot_sdk/go2_robot_sdk/infrastructure/sensors/lidar_decoder.py, ros2_publisher.py (frame odom), launch/robot.launch.py, robot_cpp.launch.py, mapping.launch.py, navigation.launch.py, config/nav2_params.yaml comments, src/go2_auto_mapper/README.md, docs/TEST_LOG.md, docs/FUSION.md, git log Oct 14-19 (Luis) -->
+<!-- sources: src/lidar_processor/lidar_processor/lidar_to_pointcloud_node.py, frame_transform.py, src/lidar_processor_cpp/README.md and src/*.cpp, src/go2_robot_sdk/go2_robot_sdk/infrastructure/sensors/lidar_decoder.py, ros2_publisher.py (frame odom), launch/robot.launch.py, navigation.launch.py, config/nav2_params.yaml comments, src/go2_auto_mapper/README.md, docs/TEST_LOG.md, docs/FUSION.md, git log Oct 14-19 (Luis) -->

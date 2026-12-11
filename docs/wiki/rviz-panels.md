@@ -2,7 +2,7 @@
 title: RViz panels
 parent: driving
 code: [src/go2_rviz_plugins/**]
-verified: 120c44271011
+verified: 2a5d05681668
 ---
 
 # RViz panels
@@ -16,7 +16,7 @@ Part of: [Driving](driving.md)
 The package `go2_rviz_plugins` adds three panels to RViz as plugins (add-ons RViz loads), not as separate apps.
 The default RViz layout, `single_robot_conf.rviz`, already includes all three, so they appear when `robot.launch.py` opens RViz.
 
-- **MapViewer** shows the live SLAM map (from `/map`). Click anywhere to send Oak there as a Nav2 goal (through the `/navigate_to_pose` action); **Cancel Goal** stops it. It draws the map with Qt instead of RViz's own Map display, because that display crashes under WSL's software graphics. It is the same idea as the standalone [map viewer](map-viewers.md), just docked inside RViz.
+- **MapViewer** shows the live SLAM map (from `/map`). Click anywhere to send Oak there as a Nav2 goal (through the `/navigate_to_pose` action); **Cancel Goal** stops it. It draws the map with Qt instead of RViz's own Map display, because that display crashes under WSL's software graphics.
 - **AutoMapper** has **Start** and **Stop** buttons for the [auto mapper](auto-mapper.md) explorer, with its log shown live. **Scan** asks the explorer to turn Oak 360 degrees so SLAM can find itself (the robot moves). **Reset maps** (asks to confirm) restarts the 2D map and clears the 3D point cloud, starting both over from where Oak stands. **VLM view** shows the camera picture the [VLM](auto-mapper.md#using-the-vlm) last looked at and its description, about every 2 seconds. It also shows a suggested next move (go forward, turn left, turn right, turn around or stop) and whether the lidar sees room that way, for example `Lidar: BLOCKED, something 0.5 m that way`. With the auto mapper running in `active` mode, the suggestion helps choose its next goal ([details](auto-mapper.md#using-the-vlm)). The button itself sends no motion commands, so it works without Start. It needs `VLM_URL` and `VLM_MODEL` in the container's environment, and a description can be wrong: on 2026-10-30 it once called a backpack on a chair a person.
 - **KeyboardTeleop** lets you drive with the same keys as [keyboard teleop](keyboard-teleop.md) (W/S, A/D, Q/E, Z/X, Space or Esc to stop). Click the panel first so it has focus. It publishes on `/cmd_vel_keyboard`, the same priority-9 lane.
 
@@ -38,7 +38,6 @@ More details:
 - [Nav2](nav2.md): MapViewer sends goals to `/navigate_to_pose`.
 - [Auto mapper](auto-mapper.md): AutoMapper starts the `explorer` and calls its `/frontier_explorer/scan` service.
 - [SLAM](slam.md) and [Lidar](lidar.md): Reset maps restarts `slam_toolbox` and calls `/lidar_to_pointcloud/reset`.
-- [Map viewers](map-viewers.md): the standalone versions of MapViewer.
 
 ## How it breaks
 
