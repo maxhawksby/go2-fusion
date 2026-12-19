@@ -1035,7 +1035,10 @@ class FrontierExplorer(Node):
         )
         self.get_logger().info(
             f'VLM describe mode: views described by {vlm_url}, directions ranked by '
-            f'{llm_url}; never waiting for either.'
+            f'{llm_url}; '
+            + (f'a goal choice waits up to {self.scene_rank_wait:.1f} s after a scan '
+               'for its ranking.' if self.scene_rank_wait > 0.0
+               else 'never waiting for either.')
         )
 
     def scene_scan_started(self):
