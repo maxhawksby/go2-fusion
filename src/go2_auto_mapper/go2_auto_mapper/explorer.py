@@ -1097,9 +1097,12 @@ class FrontierExplorer(Node):
         return x, y, facts
 
     def wait_for_scene_ranking(self):
-        """The ranking of the scan that just ended if it lands within what is
-        left of rank_wait_s; None otherwise (also when waiting is off)."""
+        """
+        Return the ranking of the scan that just ended, waiting briefly for it.
 
+        Waits only what is left of rank_wait_s since that scan ended. None if
+        it does not land in time, or when waiting is off.
+        """
         left = rank_wait_left(self.scene_rank_wait, self.scene_scan_id,
                               self.scene_scan_ended.get(self.scene_scan_id),
                               self.scene_ranking, time.monotonic())
@@ -1113,10 +1116,12 @@ class FrontierExplorer(Node):
         return result
 
     def rank_by_direction(self, pool, robot_x, robot_y):
-        """The pool with goals in well-ranked directions scoring better, if a
-        ranking made here is ready; the pool unchanged otherwise. Waits only
-        right after a scan, at most rank_wait_s from its end."""
+        """
+        Return the pool with goals in well-ranked directions scoring better.
 
+        Only if a ranking made here is ready; the pool unchanged otherwise.
+        Waits only right after a scan, at most rank_wait_s from its end.
+        """
         result = self.scene_ranker.take_result()
         if result is None:
             result = self.wait_for_scene_ranking()
