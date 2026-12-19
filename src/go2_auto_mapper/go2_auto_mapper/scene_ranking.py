@@ -6,13 +6,15 @@ Two models, two jobs (vlm_mode 'describe'):
 - A vision-language model (VLM) looks at the camera picture for each slice of
   the 360 degree scan and describes it in one sentence, while the robot turns.
 - A text model (LLM) reads those sentences plus what the map and lidar say for
-  each direction and scores every direction 0..1 for how much new space walking
-  that way would reveal.
+  each direction and scores every direction 0 to 9 (read as 0..1) for how much
+  new space walking that way would reveal.
 
-Everything runs on a background thread. The explorer never waits for it: at a
-goal choice it uses the latest ranking if one is ready and was made near where
-the robot stands, and the map score alone otherwise. Lidar, SLAM and Nav2 still
-decide where the robot can walk; a ranking only reorders goals the map offered.
+Everything runs on a background thread. At a goal choice the explorer uses the
+latest ranking if one is ready and was made near where the robot stands, and
+the map score alone otherwise. It waits only if rank_wait_s is set, and then
+only for the scan that just ended, at most rank_wait_s after its end. Lidar,
+SLAM and Nav2 still decide where the robot can walk; a ranking only reorders
+goals the map offered.
 
 Nothing here needs ROS, so it can be tested with hand-made data.
 """
@@ -42,12 +44,17 @@ RANK_PROMPT = (
     'turned a full circle. For each direction below (map heading in degrees) you get '
     'what its camera saw and what its map says: how many unknown map cells lie within '
     '4 m that way, and how far the lidar sees before something blocks it. Score each '
-    'direction from 0.0 to 1.0 for how much new space walking that way would reveal. '
-    'Open doorways, hallways and open rooms score high; walls, closed doors, dead ends '
-    'and furniture score low. Where there is no picture, judge from the map numbers '
-    'alone. Reply with JSON only, with exactly {n} scores in the order given and '
-    'nothing else: {{"scores": [one number per direction]}}\n'
+    'direction with a whole number from 0 to 9 for how much new space walking that way '
+    'would reveal. Open doorways, hallways and open rooms score high; walls, closed '
+    'doors, dead ends and furniture score low. Where there is no picture, judge from '
+    'the map numbers alone. Reply with JSON only, with exactly {n} scores in the order '
+    'given and nothing else: {{"scores": [one whole number per direction]}}\n'
 )
+
+# Whole-number scores run 0..TOP_SCORE; one digit each is about half the
+# tokens of a 0.0-1.0 decimal, so the ranking arrives sooner.
+TOP_SCORE = 9
+RANK_MAX_TOKENS = 40
 
 # Rank once this many slices are described (all 8), or when the turn ends if
 # sooner. 6 made the answer land about when the scan finished but always left
@@ -123,7 +130,7 @@ def build_rank_request(model, facts, extra=None):
         'messages': [{'role': 'user',
                       'content': RANK_PROMPT.format(n=len(facts)) + '\n'.join(lines)}],
         'temperature': 0.0,
-        'max_tokens': 80,
+        'max_tokens': RANK_MAX_TOKENS,
         'response_format': {'type': 'json_object'},
     }
     payload.update(extra or {})
@@ -134,14 +141,19 @@ def parse_direction_scores(text, count):
     """
     Return (scores, reason) from the LLM's reply, or (None, why) if unusable.
 
-    Scores are clamped to 0..1, and there must be exactly one per direction.
+    A list of whole numbers is read on the prompt's 0..TOP_SCORE scale; a list
+    with any decimal on the older 0..1 scale. Scores come back clamped to 0..1,
+    and there must be exactly one per direction.
     """
     match = re.search(r'\{.*\}', text or '', re.DOTALL)
     if match is None:
         return None, 'reply had no JSON'
     try:
         data = json.loads(match.group(0))
-        scores = [min(1.0, max(0.0, float(s))) for s in data['scores']]
+        raw = list(data['scores'])
+        whole = all(isinstance(s, int) and not isinstance(s, bool) for s in raw)
+        scale = float(TOP_SCORE) if whole else 1.0
+        scores = [min(1.0, max(0.0, float(s) / scale)) for s in raw]
     except (ValueError, KeyError, TypeError):
         return None, 'reply JSON had no usable "scores" list'
     if len(scores) != count:
@@ -188,6 +200,21 @@ def ranking_usable(ranking, x, y, now, max_offset_m, max_age):
     return math.hypot(ranking.x - x, ranking.y - y) <= max_offset_m
 
 
+def rank_wait_left(wait_s, scan_id, scan_ended_at, ranking, now):
+    """
+    Return how many seconds a goal choice may still wait for scan_id's ranking.
+
+    Only right after a scan that asked for one (scan_ended_at is when it
+    ended, None if it asked for none), only until wait_s after that, and not
+    once the ranking for that scan is in. 0.0 means do not wait.
+    """
+    if wait_s <= 0.0 or scan_ended_at is None:
+        return 0.0
+    if ranking is not None and ranking.scan_id == scan_id:
+        return 0.0
+    return max(0.0, wait_s - (now - scan_ended_at))
+
+
 def direction_bonus(ranking, goal_bearing, weight):
     """
     Return the cells of information gain a goal earns for its direction.
@@ -224,6 +251,7 @@ class SceneRanker:
         self.rank_after = rank_after
         self.rank_extra = rank_extra
         self.lock = threading.Lock()
+        self.ready = threading.Condition(self.lock)   # signalled when a result is stored
         self.jobs = queue.Queue()
         self.scan_id = None
         self.descriptions = {}
@@ -256,6 +284,13 @@ class SceneRanker:
     def take_result(self):
         """Return the finished DirectionRanking once; None while waiting or if taken."""
         with self.lock:
+            result, self.result = self.result, None
+        return result
+
+    def wait_result(self, timeout):
+        """Like take_result(), but wait up to timeout seconds for one to arrive."""
+        with self.ready:
+            self.ready.wait_for(lambda: self.result is not None, timeout)
             result, self.result = self.result, None
         return result
 
@@ -311,6 +346,7 @@ class SceneRanker:
         self._store(scan_id, pose, scores, reason, len(descriptions))
 
     def _store(self, scan_id, pose, scores, reason, described):
-        with self.lock:
+        with self.ready:
             self.result = DirectionRanking(scan_id, pose[0], pose[1], scores, reason,
                                            time.monotonic(), described)
+            self.ready.notify_all()

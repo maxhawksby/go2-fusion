@@ -1,9 +1,9 @@
 """
 ROS-dependent tests of vlm_mode 'describe' in the explorer; run in the Humble container.
 
-The scan hands every direction to the ranker, a goal choice never waits for
-the models, and only a ready ranking made where the robot stands reorders the
-goals.
+The scan hands every direction to the ranker, a goal choice waits for the
+models only with rank_wait_s set and only right after a scan, and only a ready
+ranking made where the robot stands reorders the goals.
 """
 
 import math
@@ -38,8 +38,15 @@ class FakeRanker:
         result, self.result = self.result, None
         return result
 
+    def wait_result(self, timeout):
+        self.waits.append(timeout)
+        result, self.late = self.late, None
+        return result
+
 
 def explorer_stub(ranker, pose=(0.0, 0.0, 0.0)):
+    ranker.waits = getattr(ranker, 'waits', [])
+    ranker.late = getattr(ranker, 'late', None)   # what wait_result hands over
     messages = []
     # 21 x 21 cells around the origin: known on the west half, unknown east.
     width = height = 21
@@ -52,7 +59,8 @@ def explorer_stub(ranker, pose=(0.0, 0.0, 0.0)):
                            angle_increment=2 * math.pi / 360)
     node = SimpleNamespace(
         scene_ranker=ranker, scene_ranking=None, scene_scan_id=0, scene_scanning=False,
-        scene_bins_sent=set(), scene_scan_ended={}, vlm_weight=400.0, map=grid,
+        scene_bins_sent=set(), scene_scan_ended={}, scene_rank_wait=0.0,
+        vlm_weight=400.0, map=grid,
         map_frame='map', info_gain_range=0.5, latest_scan=scan, messages=messages,
     )
     logger = SimpleNamespace(
@@ -61,6 +69,7 @@ def explorer_stub(ranker, pose=(0.0, 0.0, 0.0)):
     node.get_robot_pose = lambda frame: pose
     node.world_to_grid = lambda x, y: FrontierExplorer.world_to_grid(node, x, y)
     node.scene_facts = lambda: FrontierExplorer.scene_facts(node)
+    node.wait_for_scene_ranking = lambda: FrontierExplorer.wait_for_scene_ranking(node)
     return node
 
 
@@ -123,11 +132,48 @@ def test_a_scan_that_never_started_asks_for_nothing():
 
 
 def test_goal_choice_never_waits_for_the_models():
-    # No ranking yet: the pool comes back unchanged at once, never "wait".
-    node = explorer_stub(FakeRanker())
+    # No ranking yet and rank_wait_s off: the pool comes back unchanged at once.
+    ranker = FakeRanker()
+    node = explorer_stub(ranker)
+    node.scene_scan_id = 1
+    node.scene_scan_ended = {1: time.monotonic()}
     ranked = FrontierExplorer.rank_by_direction(node, POOL, 0.0, 0.0)
     assert ranked == POOL
     assert logged(node, 'not ready') == 1
+    assert ranker.waits == []
+
+
+def test_with_rank_wait_a_goal_choice_waits_for_the_scan_that_just_ended():
+    ranker = FakeRanker()
+    node = explorer_stub(ranker)
+    node.scene_rank_wait = 1.5
+    node.scene_scan_id = 2
+    node.scene_scan_ended = {2: time.monotonic() - 0.5}
+    ranker.late = DirectionRanking(2, 0.0, 0.0, EAST_OPEN, 'door east', time.monotonic(), 8)
+    ranked = FrontierExplorer.rank_by_direction(node, POOL, 0.0, 0.0)
+    assert len(ranker.waits) == 1 and 0.8 < ranker.waits[0] <= 1.0   # the rest of 1.5 s
+    assert min(ranked, key=lambda c: c[0])[1] == 1.0
+    assert logged(node, 'it arrived') == 1
+
+
+def test_with_rank_wait_a_late_ranking_still_falls_back_to_the_map():
+    ranker = FakeRanker()
+    node = explorer_stub(ranker)
+    node.scene_rank_wait = 1.5
+    node.scene_scan_id = 2
+    node.scene_scan_ended = {2: time.monotonic()}
+    assert FrontierExplorer.rank_by_direction(node, POOL, 0.0, 0.0) == POOL
+    assert logged(node, 'not ready, map score alone') == 1
+
+
+def test_with_rank_wait_no_wait_once_the_window_has_passed():
+    ranker = FakeRanker()
+    node = explorer_stub(ranker)
+    node.scene_rank_wait = 1.5
+    node.scene_scan_id = 2
+    node.scene_scan_ended = {2: time.monotonic() - 3.0}
+    FrontierExplorer.rank_by_direction(node, POOL, 0.0, 0.0)
+    assert ranker.waits == []
 
 
 def test_a_ready_ranking_made_here_reorders_the_goals():

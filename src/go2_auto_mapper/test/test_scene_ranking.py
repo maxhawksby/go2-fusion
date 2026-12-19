@@ -11,6 +11,7 @@ from go2_auto_mapper.scene_ranking import (
     direction_heading,
     parse_direction_scores,
     parse_view_description,
+    rank_wait_left,
     ranking_usable,
     unknown_toward,
 )
@@ -96,6 +97,52 @@ def test_direction_scores_are_clamped_and_must_match_the_count():
     assert parse_direction_scores('{"scores": [0.1, 0.2]}', 3)[0] is None
     assert parse_direction_scores('no json here', 3)[0] is None
     assert parse_direction_scores('{"reason": "x"}', 3)[0] is None
+
+
+def test_rank_request_asks_for_whole_numbers_with_a_short_answer():
+    # One digit per direction is about half the tokens of 0.0-1.0 decimals.
+    payload = build_rank_request('ranker', [{'heading_deg': 0.0, 'description': None,
+                                             'unknown_cells': 0, 'free_m': None}])
+    text = payload['messages'][0]['content']
+    assert 'whole number from 0 to 9' in text
+    assert payload['max_tokens'] <= 40
+
+
+def test_whole_number_scores_are_read_on_the_0_to_9_scale():
+    scores, _ = parse_direction_scores('{"scores": [9, 0, 3]}', 3)
+    assert scores == [1.0, 0.0, 3 / 9]
+
+
+def test_whole_number_scores_are_clamped_to_0_to_9():
+    scores, _ = parse_direction_scores('{"scores": [12, -2]}', 2)
+    assert scores == [1.0, 0.0]
+
+
+def test_decimal_scores_are_still_read_on_the_0_to_1_scale():
+    scores, _ = parse_direction_scores('{"scores": [0.5, 1, 0]}', 3)
+    assert scores == [0.5, 1.0, 0.0]
+
+
+# --- waiting briefly for a ranking ----------------------------------------
+
+def test_no_wait_when_waiting_is_off():
+    assert rank_wait_left(0.0, scan_id=3, scan_ended_at=10.0, ranking=None, now=10.2) == 0.0
+
+
+def test_wait_only_the_rest_of_the_window_after_the_scan():
+    assert math.isclose(rank_wait_left(1.5, 3, 10.0, None, now=10.5), 1.0)
+    assert rank_wait_left(1.5, 3, 10.0, None, now=12.0) == 0.0
+
+
+def test_no_wait_without_a_scan_that_asked_for_a_ranking():
+    assert rank_wait_left(1.5, 3, None, None, now=10.5) == 0.0
+
+
+def test_no_wait_once_this_scans_ranking_is_in():
+    have = DirectionRanking(3, 0.0, 0.0, [0.5] * 8, '', 10.3, 8)
+    assert rank_wait_left(1.5, 3, 10.0, have, now=10.5) == 0.0
+    older = DirectionRanking(2, 0.0, 0.0, [0.5] * 8, '', 4.0, 8)
+    assert math.isclose(rank_wait_left(1.5, 3, 10.0, older, now=10.5), 1.0)
 
 
 # --- map facts -------------------------------------------------------------
@@ -233,6 +280,45 @@ def test_worker_ranks_at_the_end_of_a_short_turn():
     ranker.finish_scan(5, 0.0, 0.0, facts)
     result = wait_for(ranker)
     assert result is not None and result.described == 2
+
+
+class SlowServer(FakeServer):
+    """A FakeServer whose ranking takes `delay` seconds."""
+
+    def __init__(self, delay):
+        super().__init__()
+        self.delay = delay
+
+    def __call__(self, url, payload, timeout, api_key=None):
+        if url == 'http://llm':
+            time.sleep(self.delay)
+        return super().__call__(url, payload, timeout, api_key)
+
+
+def test_wait_result_returns_as_soon_as_the_ranking_lands():
+    ranker = SceneRanker('http://vlm', 'vlm-model', 'http://llm', 'llm-model', 5.0,
+                         encode=lambda frame: b'jpeg', bins=8, post=SlowServer(0.3))
+    ranker.start_scan(8)
+    ranker.finish_scan(8, 0.0, 0.0, [{'heading_deg': 0.0, 'unknown_cells': 0,
+                                      'free_m': None}] * 8)
+    start = time.monotonic()
+    result = ranker.wait_result(3.0)
+    waited = time.monotonic() - start
+    assert result is not None and result.scan_id == 8
+    assert 0.2 < waited < 1.5
+    assert ranker.take_result() is None      # handed over once
+
+
+def test_wait_result_gives_up_after_its_timeout():
+    ranker = SceneRanker('http://vlm', 'vlm-model', 'http://llm', 'llm-model', 5.0,
+                         encode=lambda frame: b'jpeg', bins=8, post=SlowServer(1.0))
+    ranker.start_scan(9)
+    ranker.finish_scan(9, 0.0, 0.0, [{'heading_deg': 0.0, 'unknown_cells': 0,
+                                      'free_m': None}] * 8)
+    start = time.monotonic()
+    assert ranker.wait_result(0.2) is None
+    assert time.monotonic() - start < 0.6
+    assert wait_for(ranker) is not None      # it still arrives later
 
 
 def test_worker_drops_views_from_an_older_scan():
