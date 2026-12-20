@@ -83,6 +83,10 @@ def replay_bag(bag_path, output_dir, ground_truth_path='', start_pose=(0.0, 0.0,
         if topic == '/auto_mapper/events':
             accumulator.handle_event(message.event_type, message.goal_sequence,
                                      timestamp, message.detail)
+            # The live recorder finalizes on these events, so nothing after
+            # them reaches its scorecard.
+            if message.event_type in ('exploration_completed', 'exploration_stopped'):
+                break
         elif topic == '/odom':
             if accumulator.state != RECORDING:
                 if has_start_event:

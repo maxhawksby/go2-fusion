@@ -3,13 +3,16 @@
 Plain pytest, no ROS: only go2_scoreboard.accumulator and .artifacts are used.
 `end_run` makes the same two calls ScoreboardRecorder._on_event makes when the
 explorer shuts down (recorder.py imports rclpy, so it is not imported here).
-The bag replay case makes the calls replay.py makes.
+The bag replay cases run the real replay_bag() on an in-memory bag.
 """
 
 import csv
+import sys
+from types import ModuleType, SimpleNamespace
 
 from go2_scoreboard.accumulator import RunAccumulator
 from go2_scoreboard.artifacts import write_artifacts
+from go2_scoreboard import replay
 
 NO_SAFE_DIRECTION = (
     'no safe direction: rear and both sides lack clearance '
@@ -93,3 +96,75 @@ def test_latch_events_do_not_change_safety_stop_count():
     run.handle_event('stop_latched', 1, 30.0, NO_SAFE_DIRECTION)
 
     assert run.summary()['safety_stops'] == 1
+
+
+COMPLETE = 'No frontiers found. Exploration complete.'
+
+
+class FakeBagReader:
+    def __init__(self, records):
+        self._records = list(records)
+
+    def has_next(self):
+        return bool(self._records)
+
+    def read_next(self):
+        return self._records.pop(0)
+
+
+def bag_event(event_type, seconds, detail=''):
+    message = SimpleNamespace(event_type=event_type, goal_sequence=1, detail=detail,
+                              stamp=SimpleNamespace(sec=seconds, nanosec=0))
+    return ('/auto_mapper/events', message, seconds * 1_000_000_000)
+
+
+def finalizing_row(seconds):
+    message = SimpleNamespace(run_id='', state='FINALIZING', cpu_pct=0.0, memory_mb=0.0,
+                              stamp=SimpleNamespace(sec=seconds, nanosec=0))
+    return ('/scoreboard/status', message, seconds * 1_000_000_000)
+
+
+def replay_end_reason(tmp_path, monkeypatch, records):
+    """Replay `records` as a bag; messages pass through deserialization as-is."""
+    topics = {topic: object for topic, _message, _ns in records}
+    monkeypatch.setattr(
+        replay, 'open_bag', lambda _path: (FakeBagReader(records), topics, []))
+    serialization = ModuleType('rclpy.serialization')
+    serialization.deserialize_message = lambda message, _type: message
+    monkeypatch.setitem(sys.modules, 'rclpy', ModuleType('rclpy'))
+    monkeypatch.setitem(sys.modules, 'rclpy.serialization', serialization)
+    summary, _ = replay.replay_bag('bag', str(tmp_path))
+    return summary['end_reason']
+
+
+def test_replay_ignores_a_latch_after_completion_before_finalizing(tmp_path, monkeypatch):
+    end_reason = replay_end_reason(tmp_path, monkeypatch, [
+        bag_event('exploration_started', 0),
+        bag_event('exploration_completed', 120, COMPLETE),
+        bag_event('stop_latched', 120, NO_SAFE_DIRECTION),
+        finalizing_row(121),
+    ])
+
+    assert end_reason == COMPLETE
+
+
+def test_replay_without_status_ignores_a_latch_after_completion(tmp_path, monkeypatch):
+    end_reason = replay_end_reason(tmp_path, monkeypatch, [
+        bag_event('exploration_started', 0),
+        bag_event('exploration_completed', 120, COMPLETE),
+        bag_event('stop_latched', 130, NO_SAFE_DIRECTION),
+    ])
+
+    assert end_reason == COMPLETE
+
+
+def test_replay_keeps_the_latch_cleared_after_the_stop(tmp_path, monkeypatch):
+    end_reason = replay_end_reason(tmp_path, monkeypatch, [
+        bag_event('exploration_started', 0),
+        bag_event('stop_latched', 5, NO_SAFE_DIRECTION),
+        bag_event('exploration_stopped', 185, 'explorer stopped'),
+        bag_event('stop_cleared', 185, 'forward is clear'),
+        finalizing_row(186),
+    ])
+
+    assert end_reason == f'explorer stopped (stop latched: {NO_SAFE_DIRECTION})'
