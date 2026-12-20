@@ -2,7 +2,7 @@
 title: Scoreboard
 parent: maps-nav
 code: [src/go2_scoreboard/**]
-verified: a3fcf644db0b
+verified: a7b3ca452ce3
 ---
 
 # Scoreboard
@@ -17,6 +17,12 @@ Part of: [Maps and navigation](maps-nav.md)
 
 - Time, odometry distance and known map area.
 - Goal outcomes and recovery or stale-sensor events from the [Auto mapper](auto-mapper.md).
+- Why the run ended. When the auto mapper is stopped from outside (the trial
+  runner or the RViz panel), the end reason says "explorer stopped". If the
+  auto mapper was frozen on a stop at that moment, such as "no safe direction",
+  the scoreboard adds it: `explorer stopped (stop latched: no safe direction ...)`.
+  A stop that already let go is not added. Only stale-sensor stops count as
+  safety stops.
 - Collisions from the simulator bumper or a manual marker on Oak.
 - Human touches marked by the operator.
 - Container and ROS-process CPU and memory use.
@@ -99,6 +105,12 @@ Replay does not launch Oak or Nav2:
 ```shell
 ros2 run go2_scoreboard replay /path/to/bag --out /path/to/replays
 ```
+
+Replay stops reading the bag at the same point live scoring stops: the
+auto mapper's "exploration completed" or "exploration stopped" event. If the
+bag has neither event, replay stops at the scoreboard's `FINALIZING` status
+message instead. A stop that latches or lets go after the run ended therefore
+does not change the replayed end reason, the same as the live one.
 
 ## Lab measurements
 
