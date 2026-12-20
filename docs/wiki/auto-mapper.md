@@ -2,7 +2,7 @@
 title: Auto mapper
 parent: maps-nav
 code: [src/go2_auto_mapper/**]
-verified: 47f42da8ba3a
+verified: 83b4354f6355
 ---
 
 # Auto mapper
@@ -90,10 +90,12 @@ frontier, change a threshold or send motion.
 | `scan_after_goal` | `true` | Turn a full circle after each goal it reaches |
 | `scan_yaw` | `6.283` (2 pi) | How far to turn per scan, in radians |
 | `scan_time_allowance` | `30.0` | Seconds Nav2 has to finish the turn before giving up |
+| `scan_steps` | `1` | Turn each scan in this many pieces; a refused piece sends the rest the other way round (see [Stepped scan](#stepped-scan)). The benchmarks below used `4` |
 | `vlm_mode` | `off` | `off`; `shadow` (ask the VLM and log its pick, but use the map score); `active` (add the VLM's score); `describe` (the VLM describes the views and a text model ranks directions; see [Describe mode](#describe-mode)) |
 | `llm_url` | `http://localhost:11434/v1/chat/completions` | Describe mode: the text model's OpenAI-style chat address; `LLM_URL` overrides it |
 | `llm_model` | `qwen3:30b-a3b-instruct-2507-q4_K_M` | Describe mode: the text model that ranks the directions; `LLM_MODEL` overrides it |
 | `describe_views` | `true` | Describe mode: `false` sends no pictures to the VLM, so the text model ranks from the map and lidar numbers alone (for comparing) |
+| `llm_no_think` | `false` | Describe mode: `true` tells a Qwen3 text model served by vLLM not to reason out loud first (otherwise it uses up the answer thinking and sends no scores) |
 | `vlm_url` | `http://localhost:8000/v1/chat/completions` | The VLM server's OpenAI-style chat address (vLLM or Ollama), usually through an SSH tunnel |
 | `vlm_model` | `Qwen/Qwen2.5-VL-7B-Instruct` | Model name the server knows it by |
 | `vlm_weight` | `400.0` | How much the VLM counts: from a sure "no" to a sure "yes" is worth this many unknown cells (400 = 1 square meter) |
@@ -127,14 +129,26 @@ The model needs an NVIDIA GPU, so it runs on a GPU server, not the laptop. **Cam
 `vlm_mode:=describe` splits the job between two models, and the explorer **never waits** for either:
 
 1. **While Oak turns its 360 degree scan**, each new 45 degree slice of the camera view goes to the VLM (`vlm_url`, `vlm_model`), which describes it in one sentence ("an open doorway into a dark room").
-2. **Once 6 of the 8 slices are described** (or the turn ends, if sooner), a text model (`llm_url`, `llm_model`) gets the descriptions plus, for each direction, the unknown map cells within 4 m and how far the lidar sees. It answers with a 0-1 score per direction, scores only, to keep the answer short.
+2. **Once all 8 slices are described** (or the turn ends, if sooner), a text model (`llm_url`, `llm_model`) gets the descriptions plus, for each direction, the unknown map cells within 4 m and how far the lidar sees. It answers with a 0-1 score per direction, scores only, to keep the answer short.
 3. **At a goal choice**, if a ranking made within 2 m and 120 s of where Oak stands is ready, goals in each direction earn `vlm_weight` times that direction's score. Otherwise the map score decides alone and the log says why (`none yet`, `made N m away`, `N s old`). Lidar and Nav2 still decide what is safe; a ranking only reorders goals the map offered.
 
 The log shows `Direction ranking ready N s after the scan (K of 8 views described)`, then `Direction ranking used: it keeps/changes the goal`.
 
 **What it does to mapping (simulator only): nothing measurable.** In Noah's ITE hallway world with the Oak-matched simulator, 100 start spots per arm, with Qwen3-VL 8B describing and Qwen3 30B-A3B ranking, no setting mapped clearly more or less than with the VLM off: weight 400 -1.1 points, weight 5000 +1.4, weight 5000 with rankings reused within 2 m and 120 s -1.7, all within the noise. Ranking from map and lidar numbers alone, with no pictures, did as well as with them (-0.3). In every arm about half the runs end stuck near 25-30 % mapped, which a goal ranking cannot fix. Details in the [evidence page](../evidence/2026-11-29-describe-then-rank-ite.md). Nothing has run on Oak.
 
+### Stepped scan
+
+Next to a wall, Nav2's Spin often refuses a full 360 degree turn about 1.5 s in ("Collision Ahead"), because Oak's turning body would touch something on the costmap. Then the scan ends early, and in describe mode only a few directions get a picture. With `scan_steps:=4` the turn goes in four 90 degree pieces. When a piece is refused, the next pieces go the other way round toward the headings not yet seen; once both ways are refused, the scan ends with what it covered. A scan counts as done if it covered at least half a turn. Each piece gets its share of `scan_time_allowance` times 1.5, and a stepped scan left unfinished for more than 60 s starts over.
+
+In the simulator benchmark, 90 % of stepped scans made a full circle, and describe mode got a description for 7.3 of 8 directions (4.3 to 4.7 with a single turn). Mapping did not change measurably: stepped scan alone was -1.4 points against a single turn, within the noise.
+
+### Bigger text models
+
+Two bigger text models, served with vLLM instead of Ollama, ranked no better (simulator only, 100 ITE spots each, stepped scan, weight 5000): Qwen2.5-72B-Instruct (AWQ) +0.8 points against the 30B model and Qwen3-32B (AWQ, `llm_no_think:=true`) -1.3, both within the noise. Both answered too slowly for the ranking to matter much: with six simulators sharing one server, a ranking was ready a median 8 s after the scan ended, so it was used at about 40 % of goal choices instead of 78 % with the 30B model. Details in the [stepped scan and bigger models evidence page](../evidence/2026-12-03-stepped-scan-bigger-rankers-ite.md).
+
 **Running it.** Both models must stay loaded with a short context: with Ollama's default context the 30B model's working memory (22 GB) pushed most of it onto the CPU and one ranking took 26 s; with `OLLAMA_CONTEXT_LENGTH=4096` it fit on two 23 GB GPUs and took about 4 s. Load each model once before a run: the first answer after loading is slow.
+With vLLM on the university server's Turing GPUs (no bfloat16, no FlashAttention), serve AWQ models with `--dtype half --quantization awq`; the 72B model fits on two 23 GB GPUs only with `--max-model-len 2048 --gpu-memory-utilization 0.98 --enforce-eager`, and the 32B model fits on one GPU with the same short context. Once, a two-GPU vLLM server froze while starting right after another one stopped; serving on one GPU avoided it. TODO(Luis): find out why the two-GPU start froze.
+
 ## Connects to
 
 - [SLAM](slam.md) - reads `/map` and the `map` frame.

@@ -64,6 +64,27 @@ def test_rank_request_lists_every_direction_with_its_facts():
     assert payload['response_format'] == {'type': 'json_object'}
 
 
+def test_rank_request_can_carry_server_options():
+    # e.g. vLLM's switch that stops Qwen3 from thinking out loud before answering.
+    extra = {'chat_template_kwargs': {'enable_thinking': False}}
+    payload = build_rank_request('ranker', [{'heading_deg': 0.0, 'description': None,
+                                             'unknown_cells': 0, 'free_m': None}], extra)
+    assert payload['chat_template_kwargs'] == {'enable_thinking': False}
+    assert payload['model'] == 'ranker'
+
+
+def test_worker_sends_the_server_options_with_the_ranking():
+    server = FakeServer()
+    ranker = SceneRanker('http://vlm', 'vlm-model', 'http://llm', 'ranker', 5.0,
+                         encode=lambda frame: b'jpeg', bins=8, post=server,
+                         rank_extra={'chat_template_kwargs': {'enable_thinking': False}})
+    ranker.start_scan(9)
+    ranker.finish_scan(9, 0.0, 0.0, [{'heading_deg': 0.0, 'unknown_cells': 0,
+                                      'free_m': None}] * 8)
+    assert wait_for(ranker) is not None
+    assert server.calls[-1][1]['chat_template_kwargs'] == {'enable_thinking': False}
+
+
 def test_direction_scores_need_no_reason():
     scores, reason = parse_direction_scores('{"scores": [0.2, 0.8]}', 2)
     assert scores == [0.2, 0.8] and reason == ''
