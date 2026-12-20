@@ -2,7 +2,7 @@
 title: Auto mapper
 parent: maps-nav
 code: [src/go2_auto_mapper/**]
-verified: 83b4354f6355
+verified: 9ecf1b93a1d0
 ---
 
 # Auto mapper
@@ -95,6 +95,7 @@ frontier, change a threshold or send motion.
 | `llm_url` | `http://localhost:11434/v1/chat/completions` | Describe mode: the text model's OpenAI-style chat address; `LLM_URL` overrides it |
 | `llm_model` | `qwen3:30b-a3b-instruct-2507-q4_K_M` | Describe mode: the text model that ranks the directions; `LLM_MODEL` overrides it |
 | `describe_views` | `true` | Describe mode: `false` sends no pictures to the VLM, so the text model ranks from the map and lidar numbers alone (for comparing) |
+| `rank_wait_s` | `0` | Describe mode: how long (s, from the scan's end) the first goal choice after a scan may wait for that scan's ranking; Oak stands still meanwhile. `0` never waits |
 | `llm_no_think` | `false` | Describe mode: `true` tells a Qwen3 text model served by vLLM not to reason out loud first (otherwise it uses up the answer thinking and sends no scores) |
 | `vlm_url` | `http://localhost:8000/v1/chat/completions` | The VLM server's OpenAI-style chat address (vLLM or Ollama), usually through an SSH tunnel |
 | `vlm_model` | `Qwen/Qwen2.5-VL-7B-Instruct` | Model name the server knows it by |
@@ -126,13 +127,17 @@ The model needs an NVIDIA GPU, so it runs on a GPU server, not the laptop. **Cam
 
 ### Describe mode
 
-`vlm_mode:=describe` splits the job between two models, and the explorer **never waits** for either:
+`vlm_mode:=describe` splits the job between two models, and by default the explorer **never waits** for either:
 
 1. **While Oak turns its 360 degree scan**, each new 45 degree slice of the camera view goes to the VLM (`vlm_url`, `vlm_model`), which describes it in one sentence ("an open doorway into a dark room").
-2. **Once all 8 slices are described** (or the turn ends, if sooner), a text model (`llm_url`, `llm_model`) gets the descriptions plus, for each direction, the unknown map cells within 4 m and how far the lidar sees. It answers with a 0-1 score per direction, scores only, to keep the answer short.
+2. **Once all 8 slices are described** (or the turn ends, if sooner), a text model (`llm_url`, `llm_model`) gets the descriptions plus, for each direction, the unknown map cells within 4 m and how far the lidar sees. It answers with a whole number from 0 to 9 per direction, scores only, which keeps the answer short (40 tokens at most); Oak reads 9 as 1.0. Older answers with decimals between 0 and 1 still work.
 3. **At a goal choice**, if a ranking made within 2 m and 120 s of where Oak stands is ready, goals in each direction earn `vlm_weight` times that direction's score. Otherwise the map score decides alone and the log says why (`none yet`, `made N m away`, `N s old`). Lidar and Nav2 still decide what is safe; a ranking only reorders goals the map offered.
 
 The log shows `Direction ranking ready N s after the scan (K of 8 views described)`, then `Direction ranking used: it keeps/changes the goal`.
+
+`rank_wait_s` (default `0`, off) lets the goal choice right after a scan wait up to that many seconds, counted from the scan's end, for that scan's ranking. Oak stands still while it waits. The log says `Waited N s for the direction ranking: it arrived` or `not ready, map score alone`. If the wait runs out, the map score decides as before.
+
+**Fast models (simulator only).** With both models on vLLM (Qwen3-VL 8B describing each view and also ranking from text), one view took 0.40 s instead of 1.59 s on Ollama. On 100 ITE spots with the stepped scan, the camera on and `rank_wait_s:=1.5`, 322 of 345 rankings were ready before the scan ended (median 3.7 s early), so the wait never ran. Rankings changed the goal at 92 of 386 choices, but mapping did not change: -0.5 points against the same setup without describe mode (95 % range -2.9 to +2.0, 94 paired spots).
 
 **What it does to mapping (simulator only): nothing measurable.** In Noah's ITE hallway world with the Oak-matched simulator, 100 start spots per arm, with Qwen3-VL 8B describing and Qwen3 30B-A3B ranking, no setting mapped clearly more or less than with the VLM off: weight 400 -1.1 points, weight 5000 +1.4, weight 5000 with rankings reused within 2 m and 120 s -1.7, all within the noise. Ranking from map and lidar numbers alone, with no pictures, did as well as with them (-0.3). In every arm about half the runs end stuck near 25-30 % mapped, which a goal ranking cannot fix. Details in the [evidence page](../evidence/2026-11-29-describe-then-rank-ite.md). Nothing has run on Oak.
 
