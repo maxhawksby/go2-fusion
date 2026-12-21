@@ -1,14 +1,15 @@
-"""Dependency-free container and process resource sampling."""
+"""Dependency-free resource sampling for the processes of one run.
+
+A run's processes are the ones in the recorder's own ROS domain. Several
+simulators share one machine and one login session, so neither the machine
+total nor the session's cgroup says what one run used; the ROS domain does.
+Inside Oak's container the same rule counts the container's ROS processes.
+"""
 
 import os
 
 
-def _read_number(path, default=0.0):
-    try:
-        with open(path, encoding='utf-8') as stream:
-            return float(stream.read().strip())
-    except (OSError, ValueError):
-        return float(default)
+DEFAULT_ROS_DOMAIN = '0'
 
 
 def _clock_ticks():
@@ -18,41 +19,34 @@ def _clock_ticks():
         return 100.0
 
 
-class ResourceSampler:
-    """Sample cgroup-v2 totals and per-process resource use from /proc."""
+def _domain_of(environ):
+    for entry in environ.split(b'\0'):
+        if entry.startswith(b'ROS_DOMAIN_ID='):
+            value = entry.split(b'=', 1)[1].decode(errors='replace').strip()
+            return value or DEFAULT_ROS_DOMAIN
+    return DEFAULT_ROS_DOMAIN
 
-    def __init__(self, proc_root='/proc', cgroup_root='/sys/fs/cgroup'):
+
+class ResourceSampler:
+    """Sum CPU and resident memory over the processes in one ROS domain."""
+
+    def __init__(self, proc_root='/proc', domain_id=None):
         self.proc_root = proc_root
-        self.cgroup_root = cgroup_root
-        self.previous_container_usec = None
+        if domain_id is None:
+            domain_id = os.environ.get('ROS_DOMAIN_ID', '')
+        self.domain_id = str(domain_id).strip() or DEFAULT_ROS_DOMAIN
         self.previous_process_ticks = {}
 
     def sample(self, interval_s):
+        """Return (cpu_pct, memory_mb, processes) for this run's processes.
+
+        cpu_pct is the sum over processes, so 100 means one full core.
+        """
         interval_s = max(float(interval_s), 1e-6)
-        container_usec = self._container_cpu_usec()
-        if self.previous_container_usec is None:
-            cpu_pct = 0.0
-        else:
-            cpu_pct = max(0.0, (container_usec - self.previous_container_usec)
-                          / (interval_s * 1_000_000.0) * 100.0)
-        self.previous_container_usec = container_usec
-        memory_mb = self._container_memory_bytes() / (1024.0 * 1024.0)
-        return cpu_pct, memory_mb, self._processes(interval_s)
-
-    def _container_cpu_usec(self):
-        path = os.path.join(self.cgroup_root, 'cpu.stat')
-        try:
-            with open(path, encoding='utf-8') as stream:
-                for line in stream:
-                    key, value = line.split()
-                    if key == 'usage_usec':
-                        return float(value)
-        except (OSError, ValueError):
-            return 0.0
-        return 0.0
-
-    def _container_memory_bytes(self):
-        return _read_number(os.path.join(self.cgroup_root, 'memory.current'))
+        processes = self._processes(interval_s)
+        cpu_pct = round(sum(row['process_cpu_pct'] for row in processes), 3)
+        memory_mb = round(sum(row['process_memory_mb'] for row in processes), 3)
+        return cpu_pct, memory_mb, processes
 
     def _processes(self, interval_s):
         rows = []
@@ -65,9 +59,9 @@ class ResourceSampler:
             if not entry.isdigit():
                 continue
             pid = int(entry)
-            active.add(pid)
             process = self._process(pid, interval_s)
             if process is not None:
+                active.add(pid)
                 rows.append(process)
         self.previous_process_ticks = {
             pid: ticks for pid, ticks in self.previous_process_ticks.items() if pid in active
@@ -77,9 +71,12 @@ class ResourceSampler:
     def _process(self, pid, interval_s):
         root = os.path.join(self.proc_root, str(pid))
         try:
+            with open(os.path.join(root, 'environ'), 'rb') as stream:
+                if _domain_of(stream.read()) != self.domain_id:
+                    return None
             with open(os.path.join(root, 'stat'), encoding='utf-8') as stream:
-                stat = stream.read().split()
-            ticks = float(stat[13]) + float(stat[14])
+                stat = stream.read().rsplit(')', 1)[-1].split()
+            ticks = float(stat[11]) + float(stat[12])
             with open(os.path.join(root, 'cmdline'), 'rb') as stream:
                 command = stream.read().replace(b'\0', b' ').decode(errors='replace').strip()
             memory_kb = 0.0

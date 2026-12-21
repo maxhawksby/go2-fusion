@@ -67,6 +67,76 @@ def test_prepared_scorer_rotates_translates_and_excludes_unknown():
     assert scorer.score(slam) == 25.0
 
 
+def _wall_box():
+    """A 1.4 m grid holding a room (walls on cells 2 and 11) and a short inner wall."""
+    data = np.zeros((14, 14), dtype=np.int16)
+    data[2, 2:12] = data[11, 2:12] = data[2:12, 2] = data[2:12, 11] = 100
+    data[5, 4:7] = 100
+    return Grid(data, 0.1, 0.0, 0.0)
+
+
+def test_accuracy_is_zero_when_the_slam_walls_match_the_real_walls():
+    from go2_scoreboard.map_metrics import AccuracyScorer
+
+    truth = _wall_box()
+    assert AccuracyScorer(truth, (0.0, 0.0, 0.0)).score_cm(truth) == 0.0
+
+
+def test_accuracy_reports_how_far_slam_walls_sit_from_real_walls():
+    from go2_scoreboard.map_metrics import AccuracyScorer
+
+    truth = _wall_box()
+    shifted = Grid(truth.data.copy(), 0.1, 0.2, 0.0)  # whole map 20 cm too far right
+    error = AccuracyScorer(truth, (0.0, 0.0, 0.0)).score_cm(shifted)
+    # Walls running along the shift stay on a real wall; the rest are 20 cm off.
+    assert 0.0 < error <= 20.0 + 1e-9
+
+
+def test_accuracy_places_the_slam_map_with_the_start_pose():
+    import math
+    from go2_scoreboard.map_metrics import AccuracyScorer
+
+    truth = _wall_box()
+    # Oak started in the middle facing +y: the SLAM map is the room turned
+    # -90 degrees about the start, so rotating it back must give zero error.
+    start = (0.7, 0.7, math.pi / 2)
+    scorer = AccuracyScorer(truth, start)
+    rotated = Grid(np.rot90(truth.data, k=1), 0.1, -0.7, -0.7)
+    assert scorer.score_cm(rotated) < 1e-9
+    turned_the_wrong_way = Grid(np.rot90(truth.data, k=-1), 0.1, -0.7, -0.7)
+    assert scorer.score_cm(turned_the_wrong_way) > 1.0
+
+
+def test_accuracy_caps_each_wall_cell_at_one_metre():
+    from go2_scoreboard.map_metrics import AccuracyScorer
+
+    truth = _wall_box()
+    far = Grid(np.full((2, 2), 100, dtype=np.int16), 0.1, 50.0, 50.0)
+    assert AccuracyScorer(truth, (0.0, 0.0, 0.0)).score_cm(far) == 100.0
+
+
+def test_wall_distance_field_matches_brute_force():
+    from go2_scoreboard.map_metrics import _wall_distance_field
+
+    walls = np.random.default_rng(7).random((30, 40)) < 0.02
+    field = _wall_distance_field(walls, 0.1, 1.0)
+    wall_rows, wall_cols = np.nonzero(walls)
+    for row in range(30):
+        for col in range(40):
+            nearest = np.hypot(wall_rows - row, wall_cols - col).min() * 0.1
+            assert abs(field[row, col] - min(nearest, 1.0)) < 1e-9
+
+
+def test_accuracy_is_null_without_walls_to_compare():
+    from go2_scoreboard.map_metrics import AccuracyScorer
+
+    truth = _wall_box()
+    open_floor = Grid(np.zeros((4, 4), dtype=np.int16), 0.1, 0.0, 0.0)
+    assert AccuracyScorer(truth, (0.0, 0.0, 0.0)).score_cm(open_floor) is None
+    no_walls = Grid(np.zeros((4, 4), dtype=np.int16), 0.1, 0.0, 0.0)
+    assert AccuracyScorer(no_walls, (0.0, 0.0, 0.0)).score_cm(truth) is None
+
+
 def test_prepared_scorer_empty_answer_key_stays_zero():
     from go2_scoreboard.map_metrics import CompletenessScorer
 

@@ -2,7 +2,7 @@
 title: Scoreboard
 parent: maps-nav
 code: [src/go2_scoreboard/**]
-verified: a3fcf644db0b
+verified: 711825fe14fa
 ---
 
 # Scoreboard
@@ -19,12 +19,23 @@ Part of: [Maps and navigation](maps-nav.md)
 - Goal outcomes and recovery or stale-sensor events from the [Auto mapper](auto-mapper.md).
 - Collisions from the simulator bumper or a manual marker on Oak.
 - Human touches marked by the operator.
-- Container and ROS-process CPU and memory use.
+- CPU and memory used by this run's processes: every process in the same ROS
+  domain as the recorder (domain 0 when none is set), Gazebo included. 100 %
+  CPU means one full core. Several simulators on one machine each count only
+  their own processes; before this, the totals came from the login session's
+  cgroup, which on a shared machine is the whole machine's CPU and no memory.
+  Processes the recorder can't read (another user's) are left out, and RAM is
+  each process's resident memory added up.
 - Map completeness when a ground-truth map and start pose are supplied.
+- Map accuracy (`accuracy_error_cm`) when the same answer key is supplied: for
+  every wall cell in Oak's SLAM map, how far it sits from the nearest real
+  wall, averaged in centimetres. The SLAM map is placed with the start pose, so
+  drift counts as error. Each cell counts at most 1 m, so a few stray cells
+  can't swamp the average. 0 cm means every wall landed on a real wall.
 
-Accuracy stays `null` until the team has a measured-floor-plan scorer. A run
-without an answer key also stores completeness as `null`; the scoreboard never
-invents a percentage.
+Only the simulator has an answer key today, so on Oak both accuracy and
+completeness stay `null` until the team has a measured floor plan; the
+scoreboard never invents a number.
 
 When an answer key is supplied, its floor mask and alignment are prepared once
 before recording starts. Each new SLAM map reuses those fixed points with its
