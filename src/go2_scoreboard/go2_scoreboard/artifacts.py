@@ -68,7 +68,7 @@ def report_markdown(summary):
         f"- Collisions: {summary['collisions']}",
         f"- Safety stops: {summary['safety_stops']}",
         f"- Human touches: {summary['human_touches']}",
-        f"- Peak container load: {value('cpu_peak_pct', ' % CPU')}, "
+        f"- Peak load of this run's ROS processes: {value('cpu_peak_pct', ' % CPU')}, "
         f"{value('memory_peak_mb', ' MB RAM')}",
         f"- End reason: {summary.get('end_reason') or 'n/a'}",
     ]

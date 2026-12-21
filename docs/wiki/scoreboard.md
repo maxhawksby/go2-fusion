@@ -19,7 +19,13 @@ Part of: [Maps and navigation](maps-nav.md)
 - Goal outcomes and recovery or stale-sensor events from the [Auto mapper](auto-mapper.md).
 - Collisions from the simulator bumper or a manual marker on Oak.
 - Human touches marked by the operator.
-- Container and ROS-process CPU and memory use.
+- CPU and memory used by this run's processes: every process in the same ROS
+  domain as the recorder (domain 0 when none is set), Gazebo included. 100 %
+  CPU means one full core. Several simulators on one machine each count only
+  their own processes; before this, the totals came from the login session's
+  cgroup, which on a shared machine is the whole machine's CPU and no memory.
+  Processes the recorder can't read (another user's) are left out, and RAM is
+  each process's resident memory added up.
 - Map completeness when a ground-truth map and start pose are supplied.
 
 Accuracy stays `null` until the team has a measured-floor-plan scorer. A run
