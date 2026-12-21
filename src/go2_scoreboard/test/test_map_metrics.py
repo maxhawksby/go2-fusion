@@ -115,6 +115,18 @@ def test_accuracy_caps_each_wall_cell_at_one_metre():
     assert AccuracyScorer(truth, (0.0, 0.0, 0.0)).score_cm(far) == 100.0
 
 
+def test_wall_distance_field_matches_brute_force():
+    from go2_scoreboard.map_metrics import _wall_distance_field
+
+    walls = np.random.default_rng(7).random((30, 40)) < 0.02
+    field = _wall_distance_field(walls, 0.1, 1.0)
+    wall_rows, wall_cols = np.nonzero(walls)
+    for row in range(30):
+        for col in range(40):
+            nearest = np.hypot(wall_rows - row, wall_cols - col).min() * 0.1
+            assert abs(field[row, col] - min(nearest, 1.0)) < 1e-9
+
+
 def test_accuracy_is_null_without_walls_to_compare():
     from go2_scoreboard.map_metrics import AccuracyScorer
 

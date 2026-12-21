@@ -205,23 +205,23 @@ ACCURACY_CAP_M = 1.0
 def _wall_distance_field(walls, resolution, cap_m):
     """Distance in metres from each cell to the nearest wall cell, capped.
 
-    Built once per answer key by shifting the wall mask over every offset
-    inside the cap and keeping the smallest distance per cell.
+    Built once per answer key in two exact passes: first the distance to the
+    nearest wall in the same column, then the best column within the cap.
     """
-    distance = np.full(walls.shape, cap_m, dtype=np.float64)
     cap_cells = int(math.ceil(cap_m / resolution))
+    far = float(cap_cells + 1)
     rows, cols = walls.shape
-    for row_shift in range(-cap_cells, cap_cells + 1):
-        for col_shift in range(-cap_cells, cap_cells + 1):
-            offset_m = math.hypot(row_shift, col_shift) * resolution
-            if offset_m >= cap_m:
-                continue
-            source = walls[max(0, -row_shift):rows - max(0, row_shift),
-                           max(0, -col_shift):cols - max(0, col_shift)]
-            target = distance[max(0, row_shift):rows - max(0, -row_shift),
-                              max(0, col_shift):cols - max(0, -col_shift)]
-            np.minimum(target, np.where(source, offset_m, cap_m), out=target)
-    return distance
+    in_column = np.full(walls.shape, far)
+    for shift in range(-cap_cells, cap_cells + 1):
+        source = walls[max(0, -shift):rows - max(0, shift), :]
+        target = in_column[max(0, shift):rows - max(0, -shift), :]
+        np.minimum(target, np.where(source, abs(shift), far), out=target)
+    squared = np.full(walls.shape, far * far)
+    for shift in range(-cap_cells, cap_cells + 1):
+        source = in_column[:, max(0, -shift):cols - max(0, shift)]
+        target = squared[:, max(0, shift):cols - max(0, -shift)]
+        np.minimum(target, shift * shift + source * source, out=target)
+    return np.minimum(np.sqrt(squared) * resolution, cap_m)
 
 
 class AccuracyScorer:
