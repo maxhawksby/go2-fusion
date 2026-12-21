@@ -197,3 +197,66 @@ class CompletenessScorer:
 def score_completeness(ground_truth, slam, start_pose, wall_margin=0.10):
     """One-shot scoring; repeated callers should retain a CompletenessScorer."""
     return CompletenessScorer(ground_truth, start_pose, wall_margin).score(slam)
+
+
+ACCURACY_CAP_M = 1.0
+
+
+def _wall_distance_field(walls, resolution, cap_m):
+    """Distance in metres from each cell to the nearest wall cell, capped.
+
+    Built once per answer key by shifting the wall mask over every offset
+    inside the cap and keeping the smallest distance per cell.
+    """
+    distance = np.full(walls.shape, cap_m, dtype=np.float64)
+    cap_cells = int(math.ceil(cap_m / resolution))
+    rows, cols = walls.shape
+    for row_shift in range(-cap_cells, cap_cells + 1):
+        for col_shift in range(-cap_cells, cap_cells + 1):
+            offset_m = math.hypot(row_shift, col_shift) * resolution
+            if offset_m >= cap_m:
+                continue
+            source = walls[max(0, -row_shift):rows - max(0, row_shift),
+                           max(0, -col_shift):cols - max(0, col_shift)]
+            target = distance[max(0, row_shift):rows - max(0, -row_shift),
+                              max(0, col_shift):cols - max(0, -col_shift)]
+            np.minimum(target, np.where(source, offset_m, cap_m), out=target)
+    return distance
+
+
+class AccuracyScorer:
+    """Average distance from each SLAM wall cell to the nearest real wall.
+
+    Simulator only: it needs an answer-key map. The SLAM map is placed in the
+    world with the start pose, the same way the completeness scorer does, so
+    the error includes SLAM drift. Each distance is capped at ``cap_m`` so a
+    few stray cells cannot dominate the average.
+    """
+
+    def __init__(self, ground_truth, start_pose, cap_m=ACCURACY_CAP_M):
+        self.truth = ground_truth
+        self.cap_m = float(cap_m)
+        walls = ground_truth.data >= 65
+        self.distance = (_wall_distance_field(walls, ground_truth.resolution, self.cap_m)
+                         if walls.any() else None)
+        self.start_x, self.start_y, start_yaw = start_pose
+        self.cosine, self.sine = math.cos(start_yaw), math.sin(start_yaw)
+
+    def score_cm(self, slam):
+        """Return the average wall error in cm, or None with nothing to compare."""
+        if self.distance is None:
+            return None
+        occupied = slam.data >= 65
+        if not occupied.any():
+            return None
+        x_grid, y_grid = slam.cell_centers()
+        map_x, map_y = x_grid[occupied], y_grid[occupied]
+        world_x = self.start_x + self.cosine * map_x - self.sine * map_y
+        world_y = self.start_y + self.sine * map_x + self.cosine * map_y
+        cols = np.floor((world_x - self.truth.origin_x) / self.truth.resolution).astype(int)
+        rows = np.floor((world_y - self.truth.origin_y) / self.truth.resolution).astype(int)
+        height, width = self.distance.shape
+        inside = (rows >= 0) & (rows < height) & (cols >= 0) & (cols < width)
+        errors = np.full(map_x.shape, self.cap_m)
+        errors[inside] = self.distance[rows[inside], cols[inside]]
+        return 100.0 * float(errors.mean())

@@ -27,10 +27,15 @@ Part of: [Maps and navigation](maps-nav.md)
   Processes the recorder can't read (another user's) are left out, and RAM is
   each process's resident memory added up.
 - Map completeness when a ground-truth map and start pose are supplied.
+- Map accuracy (`accuracy_error_cm`) when the same answer key is supplied: for
+  every wall cell in Oak's SLAM map, how far it sits from the nearest real
+  wall, averaged in centimetres. The SLAM map is placed with the start pose, so
+  drift counts as error. Each cell counts at most 1 m, so a few stray cells
+  can't swamp the average. 0 cm means every wall landed on a real wall.
 
-Accuracy stays `null` until the team has a measured-floor-plan scorer. A run
-without an answer key also stores completeness as `null`; the scoreboard never
-invents a percentage.
+Only the simulator has an answer key today, so on Oak both accuracy and
+completeness stay `null` until the team has a measured floor plan; the
+scoreboard never invents a number.
 
 When an answer key is supplied, its floor mask and alignment are prepared once
 before recording starts. Each new SLAM map reuses those fixed points with its

@@ -17,6 +17,7 @@ def test_map_callbacks_keep_prepared_geometry_between_odometry_updates(monkeypat
     recorder = SimpleNamespace(
         accumulator=run, ground_truth=truth, start_pose=(0.0, 0.0, 0.0),
         completeness_scorer=map_metrics.CompletenessScorer(truth, (0.0, 0.0, 0.0)),
+        accuracy_scorer=map_metrics.AccuracyScorer(truth, (0.0, 0.0, 0.0)),
         _now_seconds=lambda: 1.0,
     )
 

@@ -119,7 +119,7 @@ class RunAccumulator:
                 )
         self._previous_xy = point
 
-    def update_map(self, grid, timestamp_s, completeness=None):
+    def update_map(self, grid, timestamp_s, completeness=None, accuracy_cm=None):
         if self.state == WAITING:
             return
         self.advance_time(timestamp_s)
@@ -127,6 +127,8 @@ class RunAccumulator:
         self.known_area_m2 = grid.known_area_m2
         if completeness is not None:
             self.completeness_pct = float(completeness)
+        if accuracy_cm is not None:
+            self.accuracy_error_cm = float(accuracy_cm)
 
     def add_resource_sample(self, timestamp_s, cpu_pct, memory_mb, processes=None):
         if self.state == WAITING:
