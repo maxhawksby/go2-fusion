@@ -2,7 +2,7 @@
 title: Scoreboard
 parent: maps-nav
 code: [src/go2_scoreboard/**]
-verified: 77ddbca0ec5c
+verified: 711825fe14fa
 ---
 
 # Scoreboard
