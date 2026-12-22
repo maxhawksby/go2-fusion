@@ -27,6 +27,7 @@ setup(
             'recorder = go2_scoreboard.recorder:main',
             'replay = go2_scoreboard.replay:main',
             'lab_measure = go2_scoreboard.lab_measure:main',
+            'scorer_gibbs = go2_scoreboard.scorer_gibbs:main',
         ],
     },
 )
