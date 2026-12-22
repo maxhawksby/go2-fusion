@@ -33,5 +33,12 @@ Read a lab recording into stop distance, command latency or object visibility:
 ros2 run go2_scoreboard lab_measure /path/to/lab_stop --kind stop
 ```
 
+Fit the auto mapper's learned goal scorer from logged goals, by Gibbs sampling
+(prints each weight's range and the weights for `direction_scorer_weights`):
+
+```shell
+ros2 run go2_scoreboard scorer_gibbs /path/to/runs/*/nav/goals.jsonl
+```
+
 See [the Scoreboard wiki page](../../docs/wiki/scoreboard.md) for topics,
 services, output files and failure modes.

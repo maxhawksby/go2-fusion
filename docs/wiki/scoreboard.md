@@ -2,7 +2,7 @@
 title: Scoreboard
 parent: maps-nav
 code: [src/go2_scoreboard/**]
-verified: a3fcf644db0b
+verified: b4a7c552f580
 ---
 
 # Scoreboard
@@ -139,6 +139,43 @@ Things to know when reading a report:
 
 TODO(Max): the thresholds are untested on a real recording. Check them against
 the tape measurements from issue #141.
+
+## Fitting the learned scorer
+
+The auto mapper can pick goals with a learned straight line
+(`direction_scorer_weights`, see [Auto mapper](auto-mapper.md)) instead of its
+usual map score. `scorer_gibbs` fits that line from goals Oak already logged, as
+a Bayesian model. It runs offline on saved logs and never talks to Oak.
+
+```shell
+ros2 run go2_scoreboard scorer_gibbs ~/runs/*/nav/goals.jsonl
+```
+
+For each goal it takes six facts (unknown space in the goal's direction, how far
+the lidar sees there, the goal's distance, unknown space at the goal spot, and
+the log of the last two) and how many new map cells per second the goal
+revealed. It prints each weight's average, a 95 % range, and how often the
+sampler kept that fact "on". The last line is the seven weights, ready to paste
+into `direction_scorer_weights`.
+
+![Plate diagram: each input has an on/off switch and a weight; each goal's cells per second depends on its inputs, the weights, a constant and the noise](assets/scorer-gibbs-plate.svg)
+
+Each fact gets an on/off switch. When it is off, its weight is held near zero,
+so the sampler shows which facts the data really supports. The strength of the
+prior is learned from the data instead of hand-tuned.
+
+On 751 goals from generated buildings (December 2026), distance and unknown
+space at the goal spot were on in every draw. It ranked goals the same as the
+plain least-squares line (0.60 rank correlation on 233 random ITE goals), so it
+adds certainty about the facts, not better picks.
+
+How it breaks:
+
+- It needs goals logged with direction facts (the explorer writes them with
+  every goal). Older logs have none; with fewer than 20 usable goals it stops.
+- Distance and log distance move together, so their two weights trade off
+  between runs. The goal ranking they give stays the same.
+- The cells-per-second label counts a fixed 12 s look-around before each goal.
 
 ## How it breaks
 
