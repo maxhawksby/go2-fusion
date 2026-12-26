@@ -46,6 +46,68 @@ def count_revealed_unknown(data, width, height, gx, gy, range_cells,
     return len(seen)
 
 
+def grid_array(data, width, height):
+    """Return the OccupancyGrid data as a (height, width) numpy array."""
+    return np.asarray(data, dtype=np.int16).reshape(height, width)
+
+
+def near_wall_mask(grid, radius):
+    """
+    Mark where a wall cell lies within `radius` cells, in a disc.
+
+    The same disc a one-cell-at-a-time wall check walks, done once for the
+    whole map: each wall cell is spread over the disc around it.
+    """
+    occupied = grid >= OCCUPIED_THRESHOLD
+    height, width = occupied.shape
+    near = np.zeros_like(occupied)
+    for dy in range(-radius, radius + 1):
+        for dx in range(-radius, radius + 1):
+            if dx * dx + dy * dy > radius * radius:
+                continue
+            # near[y, x] |= occupied[y + dy, x + dx], inside the grid only.
+            near[max(0, -dy):min(height, height - dy),
+                 max(0, -dx):min(width, width - dx)] |= occupied[
+                max(0, dy):min(height, height + dy),
+                max(0, dx):min(width, width + dx)]
+    return near
+
+
+def ray_steps(range_cells, num_rays):
+    """
+    Return dx * step and dy * step per ray, for steps 1..range_cells.
+
+    The same products count_revealed_unknown computes, so the cells match.
+    """
+    steps = []
+    for i in range(num_rays):
+        angle = 2.0 * math.pi * i / num_rays
+        dx, dy = math.cos(angle), math.sin(angle)
+        steps.append([(dx * s, dy * s) for s in range(1, range_cells + 1)])
+    table = np.array(steps, dtype=np.float64).reshape(num_rays, range_cells, 2)
+    return table[:, :, 0], table[:, :, 1]
+
+
+def count_revealed_unknown_grid(grid, gx, gy, steps):
+    """
+    Count what count_revealed_unknown counts, on a numpy grid, all rays at once.
+
+    `steps` comes from ray_steps. Gives the same count: each ray stops at
+    the first wall or the grid edge, and unknown cells before that count
+    once each.
+    """
+    step_x, step_y = steps
+    height, width = grid.shape
+    xs = np.floor((gx + 0.5) + step_x).astype(np.int64)
+    ys = np.floor((gy + 0.5) + step_y).astype(np.int64)
+    inside = (xs >= 0) & (xs < width) & (ys >= 0) & (ys < height)
+    values = np.full(xs.shape, OCCUPIED_THRESHOLD, dtype=np.int16)
+    values[inside] = grid[ys[inside], xs[inside]]
+    alive = ~np.logical_or.accumulate(values >= OCCUPIED_THRESHOLD, axis=1)
+    hit = alive & (values == UNKNOWN)
+    return int(np.unique(ys[hit] * width + xs[hit]).size)
+
+
 def visit_utility(revealed_cells, travel_m, cells_per_meter):
     """Value of a candidate: unknown cells it would reveal, minus a cost of
     `cells_per_meter` for every meter of travel, so a slightly smaller gain

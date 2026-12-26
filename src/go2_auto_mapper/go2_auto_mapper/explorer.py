@@ -55,8 +55,12 @@ from go2_auto_mapper.obstacle_sensing import (
 from go2_auto_mapper.open_space import OCCUPIED_THRESHOLD, find_open_space
 from go2_auto_mapper.frontier_scoring import (
     count_revealed_unknown,
+    count_revealed_unknown_grid,
     find_frontier_clusters,
+    grid_array,
+    near_wall_mask,
     overlaps_dead,
+    ray_steps,
     remaining_size,
     visit_utility,
     world_key,
@@ -103,6 +107,10 @@ class FrontierExplorer(Node):
         self.declare_parameter('info_gain_range', 4.0)
         self.declare_parameter('info_gain_rays', 48)
         self.declare_parameter('info_gain_cells_per_meter', 100.0)
+        # Same goal, picked faster: the wall check and the rays above run on
+        # numpy arrays built once per choice instead of cell by cell. Oak
+        # stands still while it picks, about 4 s a goal on a large map.
+        self.declare_parameter('fast_frontier_choice', False)
 
         # A vision-language model on a GPU server re-ranks the best goals
         # from the camera's view toward each (vlm_ranking.py). 'off': not
@@ -189,6 +197,9 @@ class FrontierExplorer(Node):
         self.info_gain_cells_per_meter = self.get_parameter(
             'info_gain_cells_per_meter'
         ).value
+        self.fast_frontier_choice = bool(
+            self.get_parameter('fast_frontier_choice').value)
+        self.ray_table = None
 
         self.scan_after_goal = self.get_parameter('scan_after_goal').value
         self.scan_yaw = self.get_parameter('scan_yaw').value
@@ -721,6 +732,7 @@ class FrontierExplorer(Node):
         view = self.local_view()
         blocked = self.recently_blocked() and self.blocked_heading is not None
         zones = self.people_zones() if self.avoid_people else []
+        map_grid, near_wall = self.choice_helpers()
 
         # Skip frontiers a recent visit didn't shrink: the scan at the goal
         # couldn't see into them, so going back would just repeat that.
@@ -802,7 +814,7 @@ class FrontierExplorer(Node):
             best_goal = next(
                 (
                     (wx, wy) for _, x, y, wx, wy in free_cells
-                    if not self.near_obstacle(x, y)
+                    if not near_wall(x, y)
                 ),
                 None
             )
@@ -887,7 +899,7 @@ class FrontierExplorer(Node):
             pool = [
                 (
                     -visit_utility(
-                        self.revealed_from(c[1], c[2]),
+                        self.revealed_from(c[1], c[2], map_grid),
                         c[7],
                         self.info_gain_cells_per_meter,
                     ),
@@ -1085,11 +1097,36 @@ class FrontierExplorer(Node):
         self.vlm_client.submit([(c[1], c[2]) for c in top], frames, facts)
         return True
 
-    def revealed_from(self, x, y):
-        """Unknown cells the lidar would see from world point (x, y)."""
+    def choice_helpers(self):
+        """
+        Return the map as a numpy grid and a wall check for choose_frontier.
 
+        With fast_frontier_choice the wall check is one lookup in a mask
+        built once per choice; otherwise it is near_obstacle, cell by cell,
+        and the grid is None. Both give the same answers.
+        """
+        if not self.fast_frontier_choice:
+            return None, self.near_obstacle
+        info = self.map.info
+        grid = grid_array(self.map.data, info.width, info.height)
+        radius = int(math.ceil(self.wall_clearance / info.resolution))
+        mask = near_wall_mask(grid, radius)
+        return grid, lambda gx, gy: bool(mask[gy, gx])
+
+    def revealed_from(self, x, y, grid=None):
+        """
+        Count unknown cells the lidar would see from world point (x, y).
+
+        `grid` (from choice_helpers) casts all rays at once with numpy.
+        """
         resolution = self.map.info.resolution
         gx, gy = self.world_to_grid(x, y)
+        if grid is not None:
+            key = (int(self.info_gain_range / resolution), int(self.info_gain_rays))
+            if self.ray_table is None or self.ray_table[0] != key:
+                self.ray_table = (key, ray_steps(*key))
+            return count_revealed_unknown_grid(
+                grid, int(math.floor(gx)), int(math.floor(gy)), self.ray_table[1])
         return count_revealed_unknown(
             self.map.data,
             self.map.info.width,
@@ -2651,12 +2688,6 @@ class FrontierExplorer(Node):
                 'action_msgs/srv/CancelGoal "{}"'
             )
         self.destroy_client(client)
-
-
-# How long stop() waits for Nav2 to answer goals it hasn't accepted yet.
-SHUTDOWN_ACCEPT_WAIT_SEC = 2.0
-
-
 
 
 # How long stop() waits for Nav2 to answer goals it hasn't accepted yet.

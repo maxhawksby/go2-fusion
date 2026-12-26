@@ -2,7 +2,7 @@
 title: Auto mapper
 parent: maps-nav
 code: [src/go2_auto_mapper/**]
-verified: fe57b5fed706
+verified: a18315927367
 ---
 
 # Auto mapper
@@ -81,6 +81,7 @@ frontier, change a threshold or send motion.
 | `info_gain_range` | `4.0` | How far (meters) the lidar is assumed to see when estimating what a goal would reveal |
 | `info_gain_rays` | `48` | Rays cast per candidate for that estimate |
 | `info_gain_cells_per_meter` | `100.0` | Unknown cells a meter of travel must be worth (400 cells = 1 square meter at 5 cm) |
+| `fast_frontier_choice` | `false` | Picks the same goal much faster. Oak stands still while it picks: about 2 s per goal on a big map in the sim (up to 6 s), about 0.3 s with this on. The wall check and the reveal estimate run on the whole map at once (numpy) instead of square by square. Same goal on 200 of 200 saved sim maps; in the simulator it mapped +3.3 points more over 100 ITE spots (on Luis's fork's explorer). Not yet timed on Oak's own computer. TODO(Luis): measure the pick time on Oak |
 | `obstacle_stop_distance` | `0.3` | Gap (meters) in front of the nose that counts as blocked |
 | `blocked_timeout` | `0.0` | Seconds an obstacle must stay ahead before a goal is given up (0 = at once) |
 | `backup_distance` | `0.3` | How far (meters) the unstuck move goes, clamped to 0.05-0.5 m |
